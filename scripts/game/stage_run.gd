@@ -207,7 +207,7 @@ func _spawn_due() -> void:
 	while not _spawn_queue.is_empty() and _spawn_queue[0].time <= segment_time:
 		var entry: Dictionary = _spawn_queue.pop_front()
 		var elite_cfg: Dictionary = cfg.elite if entry.elite else {}
-		var enemy := Enemy.new(entry.type, cfg.enemies[entry.type], orbit, elite_cfg, float(stage_info().hp_mult))
+		var enemy := EnemyFactory.create(entry.type, cfg.enemies[entry.type], orbit, elite_cfg, float(stage_info().hp_mult))
 		enemy.lane = _rng.randf_range(-lane_limit, lane_limit)
 		enemy.wobble_phase = _rng.randf_range(0.0, TAU)
 		swarm.add(enemy)

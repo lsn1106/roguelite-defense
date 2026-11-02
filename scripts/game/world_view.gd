@@ -30,7 +30,7 @@ func refresh() -> void:
 	if game.stage_run == null:
 		return
 	queue_redraw()
-	_enemies.sync(game.stage_run.swarm.enemies)
+	_enemies.sync(game.stage_run.swarm)
 	_overlay.queue_redraw()
 
 
@@ -45,7 +45,7 @@ func _draw() -> void:
 
 
 func _draw_orbit() -> void:
-	var danger := clampf(float(game.stage_run.swarm.enemies.size()) / float(game.stage_run.cfg.orbit_cap), 0.0, 1.0)
+	var danger := clampf(float(game.stage_run.swarm.size()) / float(game.stage_run.cfg.orbit_cap), 0.0, 1.0)
 	var points := PackedVector2Array()
 	for i in ORBIT_SAMPLES + 1:
 		points.append(game.stage_run.orbit.point_at(TAU * i / ORBIT_SAMPLES))

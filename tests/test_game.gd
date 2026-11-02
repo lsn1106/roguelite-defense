@@ -48,7 +48,7 @@ func _test_install_key(game: Node) -> void:
 func _test_effects_from_events(game: Node) -> void:
 	game.effects.clear()
 	game.cursor_override = Vector2(0, 170)
-	var enemy := Enemy.new("normal", game.stage_run.cfg.enemies.normal, game.stage_run.orbit)
+	var enemy := EnemyFactory.create("normal", game.stage_run.cfg.enemies.normal, game.stage_run.orbit)
 	enemy.t = PI / 2.0
 	enemy.position = game.stage_run.orbit.point_at(enemy.t)
 	game.stage_run.swarm.add(enemy)

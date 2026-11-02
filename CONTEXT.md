@@ -9,7 +9,7 @@
 | 구간 | 스테이지 안의 10초 단위. 구간마다 적이 스폰된다 | StageRun |
 | 마지막 정리 (final sweep) | 마지막 구간 시간이 끝난 뒤 남은 적을 잡는 단계. 다 잡으면 클리어 | StageRun |
 | 궤도 포화 | 궤도 위 적 수가 상한(`orbit_cap`)에 닿음 → 실패 | StageRun |
-| 적 무리 (EnemySwarm) | 궤도 위 적 전체: 이동, 재생 회복 펄스, 범위·표적 질의, 죽은 적 제거. 공간 색인을 숨긴다 | `scripts/game/enemy_swarm.gd` |
+| 적 무리 (EnemySwarm) | 궤도 위 적 전체: 이동, 재생 회복 펄스, 범위·표적 질의, 죽은 적 제거. 공간 색인을 숨긴다. 구현은 C++ `SwarmCore`: 적은 구조체 배열, GDScript에는 `Enemy` 핸들로 보인다 | `scripts/game/enemy_swarm.gd`, `native/src/swarm_core.*` |
 | 궤도 축소 | 체력이 줄수록 적의 궤도가 중심 쪽으로 줄어듦 (`orbit.min_scale`) | Enemy |
 | 수확 (RunHarvest) | 런 중 얻는 보상 누계: 별가루·골드·처치 수. 처치·상자·클리어 보상 규칙 | `scripts/game/run_harvest.gd` |
 | 별가루 | 메타 재화. 런이 끝나면 성도로 가져간다 | RunHarvest → MetaState |

@@ -34,11 +34,11 @@ func _init(origin: Vector2, aim: Vector2, hit_damage: float, muzzle_abilities: A
 
 
 ## Advances one step. Returns the enemy hit along the swept segment (closest first), or null.
-func step(dt: float, enemies: Array[Enemy]) -> Enemy:
+func step(dt: float, swarm: EnemySwarm) -> Enemy:
 	var travel := minf(speed * dt, distance_left)
 	var from := position
 	var to := position + direction * travel
-	var hit := _first_hit(from, to, enemies)
+	var hit := swarm.first_on_segment(from, to, HIT_RADIUS)
 	if hit != null:
 		position = Geometry2D.get_closest_point_to_segment(hit.position, from, to)
 		is_done = true
@@ -47,19 +47,3 @@ func step(dt: float, enemies: Array[Enemy]) -> Enemy:
 	distance_left -= travel
 	is_done = distance_left <= 0.0
 	return null
-
-
-func _first_hit(from: Vector2, to: Vector2, enemies: Array[Enemy]) -> Enemy:
-	var best: Enemy = null
-	var best_distance := INF
-	for enemy in enemies:
-		if enemy.is_dead():
-			continue
-		var closest := Geometry2D.get_closest_point_to_segment(enemy.position, from, to)
-		if closest.distance_to(enemy.position) > enemy.radius + HIT_RADIUS:
-			continue
-		var along := from.distance_to(closest)
-		if along < best_distance:
-			best = enemy
-			best_distance = along
-	return best

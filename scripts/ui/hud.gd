@@ -78,7 +78,7 @@ func refresh(game: Node) -> void:
 	if game.stage_run == null:
 		return
 	var cap := int(game.stage_run.cfg.orbit_cap)
-	var count: int = game.stage_run.swarm.enemies.size()
+	var count: int = game.stage_run.swarm.size()
 	_info.text = "%s\n궤도 적 %d/%d · 골드 %d · 별가루 %d\n속도 ×%.0f\n%s\n%s" % [
 		_segment_label(game), count, cap, floori(game.stage_run.harvest.gold), floori(game.stage_run.harvest.shards), Engine.time_scale,
 		_tower_line(game), _hero_line(game.stage_run.loadout.hero),
@@ -126,7 +126,7 @@ func hide_end() -> void:
 func _segment_label(game: Node) -> String:
 	var head := "%s · 구간 %d/%d" % [game.stage_run.stage_info().name, game.stage_run.segment + 1, game.stage_run.plan.size()]
 	if game.stage_run.is_final_sweep():
-		return head + " · 남은 적 %d 처치" % game.stage_run.swarm.enemies.size()
+		return head + " · 남은 적 %d 처치" % game.stage_run.swarm.size()
 	return head + " · 남은 %.1fs" % game.stage_run.segment_time_left()
 
 

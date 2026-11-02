@@ -9,10 +9,7 @@ const OFFSCREEN := Vector2(99999, 99999)
 static func chase_target(run: StageRun) -> Vector2:
 	if not run.chests.chests.is_empty():
 		return run.chests.chests[0].position
-	var target: Enemy = null
-	for enemy: Enemy in run.swarm.enemies:
-		if target == null or enemy.traveled > target.traveled:
-			target = enemy
+	var target := run.swarm.pick_target(INF, "first")  # furthest traveled; the swarm holds no dead between steps
 	return target.position if target != null else OFFSCREEN
 
 

@@ -51,7 +51,7 @@ func _fire(index: int, muzzle: Dictionary, stats: Dictionary, tower_cfg: Diction
 func _update_bullets(dt: float, swarm: EnemySwarm, abilities_cfg: Dictionary, on_effect: Callable) -> void:
 	var flying: Array[Bullet] = []
 	for bullet in bullets:
-		var hit := bullet.step(dt, swarm.enemies)
+		var hit := bullet.step(dt, swarm)
 		if hit != null:
 			bullets_hit += 1
 			_hit(swarm, hit, bullet.damage, bullet.abilities, abilities_cfg, on_effect)

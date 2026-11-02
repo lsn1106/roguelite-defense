@@ -35,7 +35,7 @@ func _single_stage(counts: Array, elites := [], overrides := {}) -> Dictionary:
 
 
 func _enemy_at(r: StageRun, type: String, at_t: float, hp_ratio := 1.0) -> Enemy:
-	var enemy := Enemy.new(type, r.cfg.enemies[type], r.orbit)
+	var enemy := EnemyFactory.create(type, r.cfg.enemies[type], r.orbit)
 	enemy.t = at_t
 	enemy.position = r.orbit.point_at(at_t)
 	enemy.hp = enemy.max_hp * hp_ratio
@@ -120,7 +120,7 @@ func _test_cursor_kill_harvest() -> void:
 
 func _test_elite_chest_shards() -> void:
 	var r := StageRun.new(_cfg(0), 0, 1)
-	var elite := Enemy.new("normal", r.cfg.enemies.normal, r.orbit, r.cfg.elite)
+	var elite := EnemyFactory.create("normal", r.cfg.enemies.normal, r.orbit, r.cfg.elite)
 	elite.t = 0.0
 	elite.position = r.orbit.point_at(0.0) * 0.4  # pulled deep inward before dying
 	elite.hp = 0.0
@@ -160,7 +160,7 @@ func _test_stage_clear() -> void:
 	while r.segment_time < float(r.cfg.segment_seconds) + 0.5:
 		r.step(0.1, far)
 	t.check(not r.is_over() and r.is_final_sweep() and r.swarm.size() == 1, "stage waits for remaining enemies after the last segment")
-	var straggler: Enemy = r.swarm.enemies[0]
+	var straggler: Enemy = r.swarm.enemy_at(0)
 	straggler.hp = 0.0
 	var shards_before := r.harvest.shards
 	r.step(0.01, far)

@@ -23,8 +23,19 @@
 | 규칙 (씬 없이 테스트·시뮬레이션) | `stage_run.gd` → `enemy_swarm.gd`, `run_harvest.gd`, `card_flow.gd`, `tower_system.gd`, `chest_field.gd` |
 | 화면 | `world_view.gd`(배경) → `enemy_layer.gd`(MultiMesh) → `overlay_view.gd`, `scripts/ui/` |
 | 순수 로직 | `scripts/core/` (궤도, 웨이브, 타워 빌드, 카드 풀, 성도) |
+| 네이티브 (C++ GDExtension) | `native/src/` — `SwarmCore`가 적을 POD 구조체 배열(`EnemyData`)로 보관하고 이동·공간 색인·질의·탄 충돌·렌더 버퍼를 처리. `Enemy`는 GDScript용 핸들(적마다 하나, 제거되면 데이터 사본을 들고 분리). `enemy_factory.gd`가 설정으로 생성, `enemy_swarm.gd`가 상속해 생성자·우선 타입 규칙만 더함 |
 
 ## 실행
+
+먼저 네이티브 라이브러리를 빌드한다 (CMake 3.17+, C++17 컴파일러; 결과물은 `bin/`, git 제외):
+
+```sh
+git submodule update --init                                      # native/godot-cpp (godot-4.5-stable)
+cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DGODOTCPP_TARGET=template_debug
+cmake --build native/build -j8
+```
+
+`native/src/` 를 고치면 `cmake --build native/build -j8` 후 Godot을 다시 실행한다. 라이브러리가 없으면 `Enemy`를 쓰는 스크립트가 컴파일되지 않는다.
 
 Godot 4.7로 프로젝트 열고 F5, 또는:
 

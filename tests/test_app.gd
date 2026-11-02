@@ -35,7 +35,7 @@ func run(runner: SceneTree) -> void:
 	var r: StageRun = app.game.stage_run
 	r.harvest.shards = 37.9
 	for i in int(r.cfg.orbit_cap):  # flood the orbit: the next frame overflows and ends the run
-		r.swarm.add(Enemy.new("normal", r.cfg.enemies.normal, r.orbit))
+		r.swarm.add(EnemyFactory.create("normal", r.cfg.enemies.normal, r.orbit))
 	app.game._process(0.01)
 	t.check(app.meta.runs == 1 and app.meta.shards == 1000 - price + 37, "run harvest is banked")
 	t.check(int(SaveStore.load_meta(SAVE_PATH).runs) == 1, "harvest is saved immediately")

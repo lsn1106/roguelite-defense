@@ -76,7 +76,7 @@ func _test_harvest() -> void:
 	t.check(harvest.gold == 4.0 and harvest.shards == 0.0, "harvest starts with the starting gold")
 	t.check(harvest.shards_for_kill(3, false) == 18.0, "kill shards = xp * per_xp * gain * stage reward")
 	t.check(harvest.shards_for_kill(3, true) == 27.0, "cursor kill adds the bonus")
-	var enemy := Enemy.new("normal", {"hp": 1.0, "speed": 0.0, "radius": 8.0, "color": "#ffffff", "xp": 2}, Orbit.new(300.0, 160.0))
+	var enemy := EnemyFactory.create("normal", {"hp": 1.0, "speed": 0.0, "radius": 8.0, "color": "#ffffff", "xp": 2}, Orbit.new(300.0, 160.0))
 	enemy.killed_by_cursor = true
 	harvest.on_kill(enemy)
 	t.check(harvest.kills == 1 and harvest.shards == 18.0 and harvest.gold == 7.0, "on_kill adds shards, gold and the kill")
