@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless balance simulation: card strategies × cursor modes.
+## Headless balance simulation: card strategies × cursor modes (card mode: forces cards on and a 1-muzzle tower).
 ## Cursor "chase" snaps onto a chest if any, else the furthest-traveled enemy, every step (an idealized player);
 ## "early" chases only for the first EARLY_SEGMENTS segments; "none" never attacks.
 ## Usage: Godot --headless --path . --script res://tools/balance_sim.gd
@@ -11,7 +11,7 @@ const QUICK_SEEDS := 6
 const STEP := 0.1
 const MAX_STEPS := 200000
 const EARLY_SEGMENTS := 2
-const OFFSCREEN := Vector2(99999, 99999)
+const OFFSCREEN := SimBot.OFFSCREEN
 const CURSOR_MODES := ["chase", "early", "none"]
 
 var _rng := RandomNumberGenerator.new()
@@ -23,6 +23,9 @@ func _initialize() -> void:
 		config_node.name = "Config"
 		root.add_child(config_node)
 	await process_frame
+	var data: Dictionary = root.get_node("Config").data
+	data.cards_enabled = true
+	data.muzzle.count = 1
 	var strategies := {
 		"random": func(_hand: Array): return -1,
 		"no_hero": func(hand: Array): return _prefer(hand, func(c): return not CardPool.is_hero_card(c)),
@@ -50,12 +53,7 @@ func _run_strategy(name: String, choose: Callable, cursor_mode: String, seeds: i
 	var timeline: Array[float] = []
 	for i in seeds:
 		_rng.seed = i
-		var game: Node = load("res://scenes/main.tscn").instantiate()
-		game.process_mode = Node.PROCESS_MODE_DISABLED
-		game.logging_enabled = false
-		root.get_node("Config").data.seed = i + 1
-		root.add_child(game)
-		var result := _play(game, choose, cursor_mode)
+		var result := _play(StageRun.new(root.get_node("Config").data, 0, i + 1), choose, cursor_mode)
 		var counts: Array = result.timeline
 		result.erase("timeline")
 		for key in result:
@@ -63,7 +61,6 @@ func _run_strategy(name: String, choose: Callable, cursor_mode: String, seeds: i
 		timeline.resize(counts.size())
 		for s in counts.size():
 			timeline[s] += float(counts[s]) / seeds
-		game.free()
 	print("%-17s win %2d/%d  seg %4.1f  lvl %4.1f  peak %5.1f  pulses %5.1f  hero picks %4.1f  chest cards %4.1f  bullet acc %3d%%" % [
 		name, totals.wins, seeds, float(totals.segments) / seeds, float(totals.level) / seeds,
 		float(totals.peak) / seeds, float(totals.pulses) / seeds, float(totals.hero_cards) / seeds,
@@ -72,55 +69,42 @@ func _run_strategy(name: String, choose: Callable, cursor_mode: String, seeds: i
 	print("    orbit by segment: " + " ".join(timeline.map(func(n): return "%3d" % roundi(n))))
 
 
-func _play(game: Node, choose: Callable, cursor_mode: String) -> Dictionary:
+func _play(run: StageRun, choose: Callable, cursor_mode: String) -> Dictionary:
 	var peak := 0
 	var hero_cards := 0
 	var steps := 0
-	var cap := int(game.cfg.orbit_cap)
 	var timeline: Array = []
-	timeline.resize(int(game.cfg.segment_count))
-	timeline.fill(cap)
-	while game.state != game.State.ENDED and steps < MAX_STEPS:
+	timeline.resize(run.plan.size())
+	timeline.fill(int(run.cfg.orbit_cap))
+	while not run.is_over() and steps < MAX_STEPS:
 		steps += 1
-		match game.state:
-			game.State.PICKING:
-				var hand: Array = game._offered
-				var index: int = choose.call(hand)
-				index = index if index >= 0 else _rng.randi_range(0, hand.size() - 1)
-				hero_cards += 1 if CardPool.is_hero_card(hand[index]) else 0
-				game.choose_card(index)
-			game.State.PICKING_MUZZLE:
-				var eligible: Array[int] = game.eligible_muzzles_for_pending()
-				game.choose_muzzle(eligible[_rng.randi_range(0, eligible.size() - 1)])
-			_:
-				var is_cursor_off: bool = cursor_mode == "none" or (cursor_mode == "early" and game.segment >= EARLY_SEGMENTS)
-				game.cursor_override = OFFSCREEN if is_cursor_off else _chase_target(game)
-				game._step(STEP)
-				peak = maxi(peak, game.enemies.size())
-				timeline[mini(game.segment, timeline.size() - 1)] = game.enemies.size()
+		if run.cards.needs_muzzle():
+			var eligible := run.cards.eligible_muzzles(run.loadout, run.cfg)
+			run.choose_muzzle(eligible[_rng.randi_range(0, eligible.size() - 1)])
+		elif run.cards.is_open():
+			var hand: Array = run.cards.offered
+			var index: int = choose.call(hand)
+			index = index if index >= 0 else _rng.randi_range(0, hand.size() - 1)
+			hero_cards += 1 if CardPool.is_hero_card(hand[index]) else 0
+			run.choose_card(index)
+		else:
+			var is_cursor_off: bool = cursor_mode == "none" or (cursor_mode == "early" and run.segment >= EARLY_SEGMENTS)
+			run.step(STEP, OFFSCREEN if is_cursor_off else SimBot.chase_target(run))
+			peak = maxi(peak, run.swarm.size())
+			timeline[mini(run.segment, timeline.size() - 1)] = run.swarm.size()
 	var total_picks := 0
-	for id in game.run.picks:
-		total_picks += game.run.picks[id]
+	for id in run.loadout.picks:
+		total_picks += run.loadout.picks[id]
 	return {
-		"chest_cards": total_picks - game.progress.level,
-		"wins": 1 if game.last_result == "win" else 0,
-		"segments": game.segment + 1,
-		"level": game.progress.level,
+		"chest_cards": total_picks - run.progress.level,
+		"wins": 1 if run.result == "win" else 0,
+		"segments": run.segment + 1,
+		"level": run.progress.level,
 		"peak": peak,
-		"pulses": game.heal_pulse_count,
+		"pulses": run.swarm.heal_pulses,
 		"hero_cards": hero_cards,
-		"fired": game.towers.bullets_fired,
-		"hit": game.towers.bullets_hit,
+		"fired": run.towers.bullets_fired,
+		"hit": run.towers.bullets_hit,
 		"timeline": timeline,
 	}
 
-
-## Breaks chests first, otherwise follows the furthest-traveled enemy.
-func _chase_target(game: Node) -> Vector2:
-	if not game.chests.chests.is_empty():
-		return game.chests.chests[0].position
-	var target: Enemy = null
-	for enemy: Enemy in game.enemies:
-		if target == null or enemy.traveled > target.traveled:
-			target = enemy
-	return target.position if target != null else OFFSCREEN

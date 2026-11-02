@@ -5,7 +5,11 @@ extends SceneTree
 const SUITES := [
 	"res://tests/test_core.gd",
 	"res://tests/test_combat.gd",
+	"res://tests/test_stage_run.gd",
 	"res://tests/test_game.gd",
+	"res://tests/test_meta.gd",
+	"res://tests/test_app.gd",
+	"res://tests/test_render.gd",
 ]
 const CONFIG_PATH := "res://data/config.json"
 

@@ -2,27 +2,30 @@
   "seed": 0,
   "orbit": {
     "a": 400,
-    "b": 170
+    "b": 170,
+    "min_scale": 0.45,
+    "shrink_speed": 0.12,
+    "lane": 12,
+    "wobble": 5,
+    "wobble_speed": 1.5
   },
-  "orbit_cap": 120,
-  "segment_seconds": 20,
-  "segment_count": 15,
+  "orbit_cap": 10,
+  "segment_seconds": 10,
   "card_choices": 3,
   "spawn_window_ratio": 0.75,
-  "tower_install_segment": 2,
   "hero": {
     "name": "호버",
     "tower": "gun",
-    "damage": 3,
+    "damage": 2,
     "radius": 50,
     "interval": 0.5
   },
   "towers": {
     "gun": {
       "name": "총",
-      "range": 230,
-      "damage": 7,
-      "interval": 0.3,
+      "range": 150,
+      "damage": 4,
+      "interval": 0.4,
       "bullet_speed": 900,
       "aim_lead": 0,
       "color": "#40b0a0"
@@ -33,11 +36,16 @@
     "ability_slots": 2,
     "default_targeting": "first",
     "exclusive_abilities": ["homing", "laser"],
-    "unlock_levels": [
-      3,
-      7,
-      12
-    ]
+    "unlock_levels": [3, 7, 12],
+    "count": 0,
+    "loadout": [
+      [],
+      ["laser"],
+      ["splash"],
+      ["homing"]
+    ],
+    "unlocked": 1,
+    "install_costs": [5, 15, 30, 60]
   },
   "abilities": {
     "splash": {
@@ -177,13 +185,7 @@
       "xp": 4
     }
   },
-  "waves": {
-    "counts": [14, 22, 8, 12, 30, 40, 50, 60, 44, 50, 60, 70, 80, 90, 100]
-  },
   "elite": {
-    "start_segment": 3,
-    "every": 3,
-    "growth_every": 6,
     "hp_mult": 5,
     "radius_mult": 1.4,
     "speed_mult": 0.85,
@@ -195,13 +197,47 @@
     "lifetime": 12,
     "radius": 14,
     "offset": 1.2,
-    "reward_weights": [
-      60,
-      25,
-      10,
-      4,
-      1
-    ],
-    "color": "#c08040"
+    "reward_weights": [60, 25, 10, 4, 1],
+    "color": "#c08040",
+    "shards": 30
+  },
+  "shards": {
+    "per_xp": 5,
+    "cursor_bonus": 0.5,
+    "gain_mult": 1.0
+  },
+  "cards_enabled": false,
+  "stages": [
+    {
+      "name": "1. 외곽 궤도",
+      "enemies": ["normal", "fast", "big"],
+      "counts": [5, 7, 9, 11, 13, 15],
+      "elites": [0, 0, 0, 0, 0, 1],
+      "hp_mult": 1,
+      "reward_mult": 1,
+      "clear_bonus": 60
+    },
+    {
+      "name": "2. 재생 성운",
+      "enemies": ["normal", "fast", "big", "regen"],
+      "counts": [8, 10, 12, 14, 16, 18],
+      "elites": [0, 0, 1, 0, 0, 1],
+      "hp_mult": 3,
+      "reward_mult": 2,
+      "clear_bonus": 150
+    },
+    {
+      "name": "3. 중력 우물",
+      "enemies": ["normal", "fast", "big", "regen"],
+      "counts": [10, 12, 14, 16, 18, 22],
+      "elites": [0, 1, 0, 1, 0, 2],
+      "hp_mult": 4,
+      "reward_mult": 4,
+      "clear_bonus": 400
+    }
+  ],
+  "gold": {
+    "per_xp": 1,
+    "start": 0
   }
 }

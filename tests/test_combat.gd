@@ -1,5 +1,5 @@
 extends RefCounted
-## Enemies, targeting, hit effects, projectiles.
+## Enemies, the enemy swarm (queries, targeting, pulses), hit effects, projectiles.
 
 const ABILITIES := {
 	"splash": {"radius": 45.0, "ratio": 0.5},
@@ -16,7 +16,11 @@ var t: SceneTree
 func run(runner: SceneTree) -> void:
 	t = runner
 	_test_enemy_regen()
+	_test_orbit_shrink()
+	_test_jitter()
 	_test_heal_pulse()
+	_test_enemy_grid()
+	_test_swarm_lifecycle()
 	_test_targeting_basics()
 	_test_targeting_modes()
 	_test_targeting_prefer_type()
@@ -41,6 +45,42 @@ func _enemy(orbit: Orbit, position := Vector2.ZERO, traveled := 0.0, hp := 100.0
 	return enemy
 
 
+func _swarm(members: Array) -> EnemySwarm:
+	var swarm := EnemySwarm.new(Orbit.new(300.0, 160.0))
+	for enemy: Enemy in members:
+		swarm.add(enemy)
+	return swarm
+
+
+func _brute_in_circle(enemies: Array[Enemy], center: Vector2, radius: float) -> Array[Enemy]:
+	var hits: Array[Enemy] = []
+	for enemy in enemies:
+		if enemy.position.distance_to(center) <= radius + enemy.radius:
+			hits.append(enemy)
+	return hits
+
+
+func _test_swarm_lifecycle() -> void:
+	var orbit := Orbit.new(300.0, 160.0)
+	var regen_cfg := {"cooldown": 0.5, "radius": 500.0, "ratio": 0.5}
+	var swarm := EnemySwarm.new(orbit, {}, regen_cfg)
+	var healer := _enemy(orbit, Vector2.ZERO, 0.0, 100.0, true)
+	var hurt := _enemy(orbit, Vector2.ZERO, 0.0, 20.0)
+	swarm.add(healer)
+	swarm.add(hurt)
+	t.check(swarm.size() == 2 and not swarm.in_circle(hurt.position, 1.0).is_empty(), "added enemies are queryable right away")
+	var pulses: Array[Vector2] = []
+	for i in 6:
+		pulses.append_array(swarm.step(0.1))
+	t.check(pulses.size() == 1 and swarm.heal_pulses == 1, "step reports regen pulses")
+	t.check(is_equal_approx(hurt.hp, 70.0), "pulse heals nearby enemies by ratio of max hp")
+	hurt.take_damage(1000.0)
+	var dead := swarm.take_dead()
+	t.check(dead.size() == 1 and dead[0] == hurt and swarm.size() == 1, "take_dead removes and returns the dead")
+	t.check(swarm.take_dead().is_empty(), "nothing dead -> nothing removed")
+	t.check(swarm.in_circle(hurt.position, 1.0).filter(func(e): return e == hurt).is_empty(), "removed enemies leave the index")
+
+
 func _test_enemy_regen() -> void:
 	var orbit := Orbit.new(300.0, 160.0)
 	var regen_cfg := {"cooldown": 2.0, "radius": 80.0, "ratio": 0.3}
@@ -54,16 +94,91 @@ func _test_enemy_regen() -> void:
 	t.check(not _enemy(orbit).step(5.0, orbit, regen_cfg), "non-regen enemies never pulse")
 
 
+const MOTION := {"min_scale": 0.5, "shrink_speed": 1.0, "wobble": 0.0, "wobble_speed": 0.0}
+
+
+func _test_orbit_shrink() -> void:
+	var orbit := Orbit.new(300.0, 160.0)
+	var full := _enemy(orbit, Vector2.ZERO, 0.0, 100.0)
+	var hurt := _enemy(orbit, Vector2.ZERO, 0.0, 50.0)
+	full.step(0.1, orbit, {}, MOTION)
+	hurt.step(0.1, orbit, {}, MOTION)
+	t.check(is_equal_approx(full.position.length(), orbit.point_at(full.t).length()), "full-hp enemy rides the orbit")
+	t.check(is_equal_approx(hurt.orbit_scale, 0.9), "orbit scale moves toward its target at shrink_speed")
+	for i in 20:
+		hurt.step(0.1, orbit, {}, MOTION)
+	t.check(is_equal_approx(hurt.orbit_scale, 0.75), "scale settles at min_scale + (1 - min_scale) * hp ratio")
+	t.check(is_equal_approx(hurt.position.length(), orbit.point_at(hurt.t).length() * 0.75), "position follows the shrunken orbit")
+	hurt.heal(50.0)
+	for i in 20:
+		hurt.step(0.1, orbit, {}, MOTION)
+	t.check(is_equal_approx(hurt.orbit_scale, 1.0), "healing pushes the enemy back out")
+	var plain := _enemy(orbit, Vector2.ZERO, 0.0, 10.0)
+	plain.step(0.1, orbit, {})
+	t.check(plain.orbit_scale == 1.0, "no motion config -> no shrink")
+
+
+func _test_jitter() -> void:
+	var orbit := Orbit.new(300.0, 160.0)
+	var a := _enemy(orbit)
+	var b := _enemy(orbit)
+	a.lane = -10.0
+	b.lane = 10.0
+	a.step(0.1, orbit, {}, MOTION)
+	b.step(0.1, orbit, {}, MOTION)
+	t.check(is_equal_approx(b.position.length() - a.position.length(), 20.0), "lanes offset enemies radially")
+	var wobbly := _enemy(orbit)
+	var motion := MOTION.merged({"wobble": 5.0, "wobble_speed": 10.0}, true)
+	var offsets: Array = []
+	for i in 10:
+		wobbly.step(0.05, orbit, {}, motion)
+		offsets.append(wobbly.position.length() - orbit.point_at(wobbly.t).length())
+	t.check(offsets.max() - offsets.min() > 1.0 and offsets.max() <= 5.001 and offsets.min() >= -5.001, "wobble sways within its amplitude")
+
+
+func _test_enemy_grid() -> void:
+	var orbit := Orbit.new(400.0, 170.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var enemies: Array[Enemy] = []
+	for i in 400:
+		var enemy := _enemy(orbit)
+		enemy.radius = rng.randf_range(6.0, 20.0)
+		enemy.position = orbit.point_at(rng.randf() * TAU) * rng.randf_range(0.4, 1.05)
+		enemy.hp = rng.randf_range(10.0, 90.0)
+		enemies.append(enemy)
+	var swarm := _swarm(enemies)
+	var grid := EnemyGrid.new()
+	grid.rebuild(enemies)
+	var mismatches := 0
+	for q in 300:
+		var center := Vector2(rng.randf_range(-450.0, 450.0), rng.randf_range(-220.0, 220.0))
+		var radius := rng.randf_range(5.0, 120.0)
+		var brute := _brute_in_circle(enemies, center, radius)
+		var fast := swarm.in_circle(center, radius)
+		brute.sort_custom(func(x, y): return x.get_instance_id() < y.get_instance_id())
+		fast.sort_custom(func(x, y): return x.get_instance_id() < y.get_instance_id())
+		if brute != fast:
+			mismatches += 1
+	t.check(mismatches == 0, "swarm query returns exactly the brute-force hits (%d mismatches)" % mismatches)
+	var near := grid.candidates(orbit.point_at(0.0), 30.0)
+	t.check(near.size() < enemies.size() / 4, "a small circle only scans nearby sectors (%d of %d)" % [near.size(), enemies.size()])
+	t.check(grid.candidates(Vector2.ZERO, 30.0).size() == enemies.size(), "a circle around the center scans everything")
+	var expected := _brute_in_circle(enemies, Vector2(0, 170), 70.0).size()
+	var healed := swarm.heal_pulse(Vector2(0, 170), 70.0, 0.1)
+	t.check(expected > 0 and healed == expected, "heal pulse heals every damaged enemy in range (%d/%d)" % [healed, expected])
+
+
 func _test_heal_pulse() -> void:
 	var orbit := Orbit.new(300.0, 160.0)
 	var near := _enemy(orbit, Vector2(300, 0), 0.0, 50.0)
 	var far := _enemy(orbit, Vector2(-300, 0), 0.0, 50.0)
 	near.since_hit = 1.0
 	var enemies: Array[Enemy] = [near, far]
-	t.check(Combat.heal_pulse(enemies, Vector2(300, 0), 80.0, 0.3) == 1, "heal pulse reaches only enemies in radius")
+	t.check(_swarm(enemies).heal_pulse(Vector2(300, 0), 80.0, 0.3) == 1, "heal pulse reaches only enemies in radius")
 	t.check(is_equal_approx(near.hp, 80.0) and is_equal_approx(far.hp, 50.0), "heal restores ratio of max hp in radius")
 	t.check(near.since_hit == 1.0, "being healed does not reset hit timer")
-	Combat.heal_pulse(enemies, Vector2(300, 0), 80.0, 0.9)
+	_swarm(enemies).heal_pulse(Vector2(300, 0), 80.0, 0.9)
 	t.check(is_equal_approx(near.hp, 100.0), "heal is capped at max hp")
 
 
@@ -72,15 +187,15 @@ func _test_targeting_basics() -> void:
 	var far := _enemy(orbit, Vector2(300, 0), 0.0, 10.0)
 	var near := _enemy(orbit, Vector2(0, 160), 10.0, 10.0)
 	var enemies: Array[Enemy] = [far, near]
-	t.check(Combat.pick_target(enemies, 200.0) == near, "only near enemy in short range")
-	t.check(Combat.pick_target(enemies, 100.0) == null, "nothing in tiny range")
-	t.check(Combat.in_circle(enemies, Vector2(300, 0), 20.0).size() == 1, "circle hits only far enemy")
+	t.check(_swarm(enemies).pick_target(200.0) == near, "only near enemy in short range")
+	t.check(_swarm(enemies).pick_target(100.0) == null, "nothing in tiny range")
+	t.check(_swarm(enemies).in_circle(Vector2(300, 0), 20.0).size() == 1, "circle hits only far enemy")
 	near.take_damage(100.0)
-	t.check(Combat.pick_target(enemies, 400.0) == far, "dead enemies are not targeted")
+	t.check(_swarm(enemies).pick_target(400.0) == far, "dead enemies are not targeted")
 	var healer := _enemy(orbit, Vector2(100, 0), 0.0, 10.0, true)
 	healer.heal_charge = 0.99
 	enemies.append(healer)
-	t.check(Combat.pick_target(enemies, 400.0) == far, "charging healer gets no targeting priority")
+	t.check(_swarm(enemies).pick_target(400.0) == far, "charging healer gets no targeting priority")
 	healer.take_damage(1.0)
 	t.check(healer.heal_charge == 0.0, "hit clears heal charge")
 
@@ -93,10 +208,10 @@ func _test_targeting_modes() -> void:
 	var enemies: Array[Enemy] = [a, b, c]
 	var expected := {"first": a, "last": b, "strongest": b, "weakest": c, "farthest": c, "closest": a}
 	for mode in expected:
-		t.check(Combat.pick_target(enemies, 400.0, mode) == expected[mode], "mode %s picks expected enemy" % mode)
-	t.check(Combat.pick_target(enemies, 400.0) == a, "default mode is first")
-	t.check(Combat.pick_target(enemies, 250.0, "farthest") == b, "farthest respects attack range")
-	t.check(Combat.pick_target(enemies, INF, "farthest") == c, "infinite range reaches everything")
+		t.check(_swarm(enemies).pick_target(400.0, mode) == expected[mode], "mode %s picks expected enemy" % mode)
+	t.check(_swarm(enemies).pick_target(400.0) == a, "default mode is first")
+	t.check(_swarm(enemies).pick_target(250.0, "farthest") == b, "farthest respects attack range")
+	t.check(_swarm(enemies).pick_target(INF, "farthest") == c, "infinite range reaches everything")
 
 
 func _test_targeting_prefer_type() -> void:
@@ -109,10 +224,10 @@ func _test_targeting_prefer_type() -> void:
 	var far_big := _enemy(orbit, Vector2(390, 0), 99.0)
 	far_big.type = "big"
 	var enemies: Array[Enemy] = [leader, big_a, big_b, far_big]
-	t.check(Combat.pick_target(enemies, 300.0, "first", "big") == big_b, "preferred type picked by mode within range")
-	t.check(Combat.pick_target(enemies, 300.0, "first", "any") == leader, "'any' ignores type")
-	t.check(Combat.pick_target(enemies, 300.0, "first", "regen") == leader, "falls back to all enemies when preferred type absent")
-	t.check(Combat.pick_target(enemies, 150.0, "first", "big") == leader, "preferred type out of range falls back")
+	t.check(_swarm(enemies).pick_target(300.0, "first", "big") == big_b, "preferred type picked by mode within range")
+	t.check(_swarm(enemies).pick_target(300.0, "first", "any") == leader, "'any' ignores type")
+	t.check(_swarm(enemies).pick_target(300.0, "first", "regen") == leader, "falls back to all enemies when preferred type absent")
+	t.check(_swarm(enemies).pick_target(150.0, "first", "big") == leader, "preferred type out of range falls back")
 
 
 func _test_hit_plain_and_splash() -> void:
@@ -121,9 +236,9 @@ func _test_hit_plain_and_splash() -> void:
 	var neighbor := _enemy(orbit, Vector2(330, 0))
 	var outsider := _enemy(orbit, Vector2(0, 160))
 	var enemies: Array[Enemy] = [target, neighbor, outsider]
-	Combat.apply_hit(enemies, target, 10.0, [], ABILITIES)
+	Combat.apply_hit(_swarm(enemies), target, 10.0, [], ABILITIES)
 	t.check(target.hp == 90.0 and neighbor.hp == 100.0, "plain hit damages only target")
-	Combat.apply_hit(enemies, target, 10.0, ["splash"], ABILITIES)
+	Combat.apply_hit(_swarm(enemies), target, 10.0, ["splash"], ABILITIES)
 	t.check(target.hp == 80.0, "splash hit still deals full damage to target")
 	t.check(neighbor.hp == 95.0 and outsider.hp == 100.0, "splash deals ratio damage within radius only")
 
@@ -133,7 +248,7 @@ func _test_slow() -> void:
 	var slowed := _enemy(orbit, Vector2.ZERO, 0.0, 100.0, false, 100.0)
 	var normal := _enemy(orbit, Vector2.ZERO, 0.0, 100.0, false, 100.0)
 	var enemies: Array[Enemy] = [slowed]
-	Combat.apply_hit(enemies, slowed, 1.0, ["slow"], ABILITIES)
+	Combat.apply_hit(_swarm(enemies), slowed, 1.0, ["slow"], ABILITIES)
 	t.check(slowed.is_slowed(), "slow ability applies status")
 	slowed.step(0.5, orbit, {})
 	normal.step(0.5, orbit, {})
@@ -147,7 +262,7 @@ func _test_poison() -> void:
 	var regen_cfg := {"cooldown": 1.0, "radius": 80.0, "ratio": 0.3}
 	var enemy := _enemy(orbit, Vector2.ZERO, 0.0, 100.0, true)
 	var enemies: Array[Enemy] = [enemy]
-	Combat.apply_hit(enemies, enemy, 10.0, ["poison"], ABILITIES)
+	Combat.apply_hit(_swarm(enemies), enemy, 10.0, ["poison"], ABILITIES)
 	t.check(enemy.is_poisoned(), "poison ability applies status")
 	var pulsed := false
 	for i in 15:
@@ -210,18 +325,17 @@ func _test_tower_delivery() -> void:
 	var muzzle_cfg := {"max": 3, "ability_slots": 2, "default_targeting": "first", "exclusive_abilities": ["homing", "laser"]}
 	var build := TowerBuild.create("gun", muzzle_cfg)
 	var target := _enemy(orbit, Vector2(0, 150))
-	var enemies: Array[Enemy] = [target]
+	var swarm := _swarm([target])
 	var plain := TowerSystem.new()
-	plain.update(0.0, build, TOWER, enemies, ABILITIES, func(_e): pass)
+	plain.update(0.0, build, TOWER, swarm, ABILITIES, func(_e): pass)
 	t.check(target.hp == 100.0 and plain.bullets.size() == 1, "plain muzzle fires a bullet instead of hitting instantly")
 	for i in 20:
-		plain.update(0.1, build, TOWER, enemies, ABILITIES, func(_e): pass)
+		plain.update(0.1, build, TOWER, swarm, ABILITIES, func(_e): pass)
 	t.check(target.hp < 100.0, "bullet reaches a target standing still")
 	t.check(plain.bullets_fired > 0 and plain.bullets_hit > 0 and plain.bullets_hit <= plain.bullets_fired, "tower counts bullets fired and hit")
 	var laser_target := _enemy(orbit, Vector2(0, 150))
-	var laser_enemies: Array[Enemy] = [laser_target]
 	var laser := TowerSystem.new()
-	laser.update(0.0, TowerBuild.with_ability(build, 0, "laser", muzzle_cfg), TOWER, laser_enemies, ABILITIES, func(_e): pass)
+	laser.update(0.0, TowerBuild.with_ability(build, 0, "laser", muzzle_cfg), TOWER, _swarm([laser_target]), ABILITIES, func(_e): pass)
 	t.check(is_equal_approx(laser_target.hp, 100.0 - 10.0 * 0.5) and laser.bullets.is_empty(), "laser hits instantly with its damage trade-off")
 
 
@@ -233,6 +347,7 @@ func _test_elite_enemy() -> void:
 	t.check(elite.is_elite and elite.max_hp == 500.0, "elite multiplies base hp")
 	t.check(elite.radius == 12.0 and elite.speed == 40.0 and elite.xp == 8, "elite scales radius, speed and xp")
 	t.check(not Enemy.new("normal", cfg, orbit).is_elite, "enemies are not elite by default")
+	t.check(Enemy.new("normal", cfg, orbit, elite_cfg, 3.0).max_hp == 1500.0, "hp scale stacks with elite hp")
 
 
 func _test_chests() -> void:

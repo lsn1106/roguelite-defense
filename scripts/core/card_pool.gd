@@ -3,7 +3,7 @@ extends RefCounted
 ## Cards and the run loadout they modify.
 ## A card is {kind: "ability"|"upgrade", key: String}; upgrade keys start with "hero_" or "tower_".
 ## A run loadout is an immutable Dictionary {build: TowerBuild, hero: HeroBuild, picks: {card_id: count}, tower_ready: bool}.
-## Until the tower is installed (`tower_install_segment`) only hero cards are dealt.
+## Without a tower (no muzzles) only hero cards are dealt.
 
 
 static func new_run(cfg: Dictionary) -> Dictionary:
@@ -11,12 +11,8 @@ static func new_run(cfg: Dictionary) -> Dictionary:
 		"build": TowerBuild.create(str(cfg.hero.tower), cfg.muzzle),
 		"hero": HeroBuild.create(cfg.hero),
 		"picks": {},
-		"tower_ready": int(cfg.tower_install_segment) <= 0,
+		"tower_ready": int(cfg.muzzle.get("count", 1)) > 0,
 	}
-
-
-static func with_tower_ready(run: Dictionary) -> Dictionary:
-	return run.merged({"tower_ready": true}, true)
 
 
 static func id(card: Dictionary) -> String:
@@ -123,5 +119,7 @@ static func _is_eligible(run: Dictionary, card: Dictionary, cfg: Dictionary) -> 
 	if not run.tower_ready and not is_hero_card(card):
 		return false
 	if card.kind == "ability":
+		if cfg.abilities[card.key].get("locked", false):
+			return false
 		return not TowerBuild.eligible_muzzles(run.build, card.key, cfg.muzzle).is_empty()
 	return true

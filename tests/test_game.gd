@@ -1,5 +1,6 @@
 extends RefCounted
-## Integration: boots the main scene and drives a run through its public methods.
+## Scene adapter: boots the main scene and checks input, pause and event wiring. Rules are covered
+## through StageRun in test_stage_run.gd.
 
 var t: SceneTree
 
@@ -14,144 +15,58 @@ func run(runner: SceneTree) -> void:
 	game.logging_enabled = false
 	t.root.add_child(game)
 	await t.process_frame
-	game.cursor_override = Vector2(0, 170)
-	_test_initial_state(game)
-	_test_tower_install(game)
+	game.cursor_override = Vector2(99999, 99999)
+	_test_starts(game)
 	_test_pause(game)
-	_test_targeting(game)
-	_test_muzzle_unlock(game)
-	_test_ability_card_flow(game)
-	_test_elite_chest_flow(game)
-	game.start_run()
-	_test_bot_run(game)
+	await _test_install_key(game)
+	_test_effects_from_events(game)
+	_test_restart(game)
 	game.queue_free()
 
 
-func _test_initial_state(game: Node) -> void:
-	t.check(game.state == game.State.PLAYING, "run starts playing without a card pick")
-	t.check(game.run.build.muzzles.size() == 1, "hero's base tower starts with one muzzle")
-	t.check(game.run.build.type == game.cfg.hero.tower, "base tower type comes from hero")
-	t.check(not game.run.tower_ready, "tower is not installed at the start")
-
-
-func _test_tower_install(game: Node) -> void:
-	var target := Enemy.new("normal", game.cfg.enemies.normal, game.orbit)
-	target.t = PI / 2.0  # minor-axis point, inside tower range
-	target.position = game.orbit.point_at(target.t)
-	game.enemies.append(target)
-	game.cursor_override = Vector2(99999, 99999)
-	var full_hp: float = target.hp
-	for i in 10:
-		game._step(0.1)
-	t.check(target.hp == full_hp and game.towers.bullets.is_empty(), "tower does not fire before installation")
-	t.check(game.tower_install_time_left() > 0.0, "install countdown is positive before installation")
-	var install := int(game.cfg.tower_install_segment)
-	game._start_segment(install - 1)
-	t.check(not game.run.tower_ready, "tower still absent one segment early")
-	game._start_segment(install)
-	t.check(game.run.tower_ready, "tower installs at its segment")
-	t.check(game.tower_install_time_left() == 0.0, "countdown is zero once installed")
-	for i in 10:
-		game._step(0.1)
-	t.check(not game.towers.bullets.is_empty() or target.hp < full_hp, "installed tower fires")
-	game.enemies.clear()
-	game._start_segment(0)
-	game.cursor_override = Vector2(0, 170)
+func _test_starts(game: Node) -> void:
+	t.check(game.stage_run != null and not game.stage_run.is_over(), "scene starts a stage run")
+	t.check(game.stage_run.loadout.build.muzzles.is_empty(), "base config starts without a tower")
 
 
 func _test_pause(game: Node) -> void:
 	game.toggle_pause()
-	t.check(game.state == game.State.PAUSED, "toggle_pause pauses")
-	var paused_time: float = game.run_time
-	game._step(1.0)
-	t.check(game.run_time == paused_time, "_step is a no-op while paused")
+	var paused_time: float = game.stage_run.run_time
+	game._process(1.0)
+	t.check(game.is_paused and game.stage_run.run_time == paused_time, "paused scene does not advance the run")
 	game.toggle_pause()
-	t.check(game.state == game.State.PLAYING, "toggle_pause resumes")
+	game._process(0.1)
+	t.check(not game.is_paused and game.stage_run.run_time > paused_time, "resumed scene advances the run")
 
 
-func _test_targeting(game: Node) -> void:
-	var before: Dictionary = game.run.build
-	game.cycle_targeting(0, 1)
-	t.check(game.run.build.muzzles[0].targeting == Targeting.next(before.muzzles[0].targeting), "cycle_targeting advances muzzle mode")
-	t.check(before.muzzles[0].targeting == "first", "cycle_targeting does not mutate previous build")
-	game.cycle_targeting(0, -1)
-	t.check(game.run.build.muzzles[0].targeting == "first", "cycle_targeting can go back")
-	var types: Array = game.prefer_options()
-	t.check(types[0] == TowerBuild.ANY_TYPE and types.size() == game.cfg.enemies.size() + 1, "prefer options are any + enemy types")
-	game.cycle_prefer(0, 1)
-	t.check(game.run.build.muzzles[0].prefer == types[1], "cycle_prefer advances")
-	game.cycle_prefer(0, -1)
-	game.cycle_prefer(0, -1)
-	t.check(game.run.build.muzzles[0].prefer == types.back(), "cycle_prefer wraps backwards")
-	game.cycle_prefer(0, 1)
-	game.cycle_targeting(9, 1)
-	game.cycle_prefer(9, 1)
-	t.check(game.run.build.muzzles.size() == 1, "out-of-range muzzle index is ignored")
+func _test_install_key(game: Node) -> void:
+	game.stage_run.harvest.gold = 1000.0
+	await _press(KEY_B)
+	t.check(game.stage_run.loadout.tower_ready, "B installs the tower")
 
 
-func _test_muzzle_unlock(game: Node) -> void:
-	var unlocks: Array = game.cfg.muzzle.unlock_levels
-	game.progress = game.progress.merged({"level": int(unlocks[0])}, true)
-	game._sync_muzzles()
-	t.check(game.run.build.muzzles.size() == 2, "reaching an unlock level adds a muzzle automatically")
-	game._sync_muzzles()
-	t.check(game.run.build.muzzles.size() == 2, "sync is idempotent")
-
-
-func _test_ability_card_flow(game: Node) -> void:
-	game._present_offer([{"kind": "ability", "key": "poison"}])
-	game.choose_card(0)
-	t.check(game.state == game.State.PICKING_MUZZLE, "ability card with several eligible muzzles asks for one")
-	game.choose_muzzle(1)
-	t.check(game.run.build.muzzles[1].abilities == ["poison"], "ability lands on chosen muzzle")
-	game._present_offer([{"kind": "ability", "key": "poison"}])
-	game.choose_card(0)
-	t.check(game.run.build.muzzles[0].abilities == ["poison"], "single eligible muzzle is chosen automatically")
-	t.check(game.state == game.State.PLAYING, "auto-assigned ability resumes play")
-	t.check(int(game.run.picks.get("ability:poison", 0)) == 2, "picked cards are counted")
-
-
-func _test_elite_chest_flow(game: Node) -> void:
-	var elite := Enemy.new("normal", game.cfg.enemies.normal, game.orbit, game.cfg.elite)
-	elite.position = Vector2(game.cfg.orbit.a, 0)
-	elite.hp = 0.0
-	game.enemies.append(elite)
-	game._remove_dead()
-	t.check(game.chests.chests.size() == 1, "killing an elite drops a chest")
-	var chest: Chest = game.chests.chests[0]
-	t.check(chest.position.length() > float(game.cfg.orbit.a), "chest lands outside the orbit")
-	var picks_before := _total_picks(game.run.picks)
-	game.cursor_override = chest.position
-	for i in 200:
-		game._update_cursor(0.1)
-		if game.chests.chests.is_empty():
-			break
-	t.check(game.chests.chests.is_empty(), "player attack breaks the chest")
-	t.check(_total_picks(game.run.picks) - picks_before == chest.reward_count, "chest grants all its cards at once")
+func _test_effects_from_events(game: Node) -> void:
+	game.effects.clear()
 	game.cursor_override = Vector2(0, 170)
+	var enemy := Enemy.new("normal", game.stage_run.cfg.enemies.normal, game.stage_run.orbit)
+	enemy.t = PI / 2.0
+	enemy.position = game.stage_run.orbit.point_at(enemy.t)
+	game.stage_run.swarm.add(enemy)
+	game._process(0.6)
+	t.check(game.effects.any(func(e): return e.kind == "ring" and e.has("ttl")), "run effects reach the view with a lifetime")
+	game.cursor_override = Vector2(99999, 99999)
 
 
-func _total_picks(picks: Dictionary) -> int:
-	var total := 0
-	for id in picks:
-		total += picks[id]
-	return total
+func _test_restart(game: Node) -> void:
+	var before: StageRun = game.stage_run
+	game.start_run()
+	t.check(game.stage_run != before and game.stage_run.run_time == 0.0 and game.effects.is_empty(), "start_run begins a fresh run")
 
 
-func _test_bot_run(game: Node) -> void:
-	var guard := 0
-	while game.state != game.State.ENDED and guard < 200000:
-		match game.state:
-			game.State.PICKING:
-				game.choose_card(0)
-			game.State.PICKING_MUZZLE:
-				game.choose_muzzle(game.eligible_muzzles_for_pending()[0])
-			_:
-				game._step(0.1)
-		guard += 1
-	t.check(game.last_result in ["win", "lose"], "bot run reaches win or lose")
-	t.check(game.progress.level > 0, "kills grant xp and level-ups")
-	var ended_segment: int = game.segment
-	game._step(30.0)
-	t.check(game.segment == ended_segment, "_step is a no-op after the run ends")
-	print("smoke run: result=%s segment=%d level=%d enemies=%d" % [game.last_result, game.segment, game.progress.level, game.enemies.size()])
+func _press(keycode: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.pressed = true
+	Input.parse_input_event(event)
+	await t.process_frame
+	await t.process_frame

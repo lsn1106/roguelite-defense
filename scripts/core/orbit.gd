@@ -20,7 +20,9 @@ func point_at(t: float) -> Vector2:
 
 ## Returns the new parameter after moving `distance` pixels along the orbit.
 func advance(t: float, distance: float) -> float:
-	var speed_factor := sqrt(pow(a * sin(t), 2) + pow(b * cos(t), 2))
+	var dx := a * sin(t)
+	var dy := b * cos(t)
+	var speed_factor := sqrt(dx * dx + dy * dy)
 	return fmod(t + distance / speed_factor, TAU)
 
 

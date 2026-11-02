@@ -16,11 +16,12 @@ func run(runner: SceneTree) -> void:
 	_test_tower_build_muzzles()
 	_test_tower_build_abilities()
 	_test_tower_build_upgrades()
+	_test_install_costs()
 	_test_hero_build()
 	_test_muzzle_progression()
 	_test_ability_penalties()
 	_test_card_pool()
-	_test_tower_install()
+	_test_tower_from_meta()
 	_test_auto_muzzle_and_grants()
 	_test_elites()
 
@@ -47,8 +48,11 @@ func _test_orbit_advance_constant_speed() -> void:
 func _test_config_coverage_targets() -> void:
 	var cfg: Dictionary = t.load_config()
 	var orbit := Orbit.new(float(cfg.orbit.a), float(cfg.orbit.b))
-	var gun := orbit.coverage_ratio(float(cfg.towers.gun.range))
-	t.check(gun >= 0.35 and gun <= 0.40, "base gun covers 35-40%% of orbit (got %.3f)" % gun)
+	var reach := float(cfg.towers.gun.range)
+	t.check(orbit.coverage_ratio(reach) == 0.0, "base gun cannot reach full-hp enemies anywhere on the orbit")
+	var inner := Orbit.new(float(cfg.orbit.a) * float(cfg.orbit.min_scale), float(cfg.orbit.b) * float(cfg.orbit.min_scale))
+	var worn := inner.coverage_ratio(reach)
+	t.check(worn >= 0.5 and worn < 1.0, "nearly dead enemies are mostly in reach (got %.3f)" % worn)
 	var max_radius := float(cfg.hero.radius) + float(cfg.upgrades.hero_radius.add) * int(cfg.upgrades.hero_radius.max_picks)
 	var hero_share := 2.0 * max_radius / orbit.perimeter()
 	t.check(hero_share <= 0.15, "max hero radius covers only a small part of the orbit (got %.3f)" % hero_share)
@@ -56,23 +60,28 @@ func _test_config_coverage_targets() -> void:
 
 func _test_wave_plan() -> void:
 	var cfg: Dictionary = t.load_config()
-	var a := WavePlanner.plan(cfg.enemies, cfg.waves, 15, 42)
-	t.check(a == WavePlanner.plan(cfg.enemies, cfg.waves, 15, 42), "same seed -> same plan")
-	t.check(a.size() == 15, "plan has one entry per segment")
-	t.check(cfg.waves.counts.size() == int(cfg.segment_count), "wave curve covers every segment")
+	var stage: Dictionary = cfg.stages[0]
+	t.check(stage.enemies == ["normal", "fast", "big"], "first stage uses only normal, fast and big")
+	var enemies := WavePlanner.stage_enemies(cfg.enemies, stage)
+	t.check(enemies.keys() == stage.enemies, "stage_enemies keeps only the stage's types")
+	var a := WavePlanner.plan(enemies, stage.counts, 42)
+	t.check(a == WavePlanner.plan(enemies, stage.counts, 42), "same seed -> same plan")
+	t.check(a.size() == stage.counts.size(), "plan has one entry per stage segment")
+	t.check(stage.elites.size() == stage.counts.size(), "stage elites cover every segment")
 	for i in a.size():
 		var total := 0
 		for type in a[i]:
 			total += int(a[i][type])
-		t.check(total == int(cfg.waves.counts[i]), "segment %d spawns its curve count" % i)
-	for i in a.size():
-		for type in a[i]:
+			t.check(type in stage.enemies, "%s belongs to the stage" % type)
 			t.check(int(cfg.enemies[type].unlock) <= i, "%s must not appear before unlock" % type)
-	for type in cfg.enemies:
-		var unlock := int(cfg.enemies[type].unlock)
+		t.check(total == int(stage.counts[i]), "segment %d spawns its count" % i)
+	for type in enemies:
+		var unlock := int(enemies[type].unlock)
 		if unlock < a.size():
 			t.check(a[unlock].has(type), "%s guaranteed on its unlock segment" % type)
-
+	for s in cfg.stages:
+		for key in ["name", "enemies", "counts", "elites", "hp_mult", "reward_mult", "clear_bonus"]:
+			t.check(s.has(key), "stage %s has %s" % [s.get("name", "?"), key])
 
 func _test_spawn_schedule() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -110,6 +119,11 @@ func _test_targeting_cycle() -> void:
 	t.check(Targeting.label("weakest") == "최저 체력", "modes have Korean labels")
 
 
+## A config whose tower has one plain muzzle (the base config has none).
+func _with_tower(cfg: Dictionary) -> Dictionary:
+	return cfg.merged({"muzzle": cfg.muzzle.merged({"count": 1, "loadout": [[]]}, true)}, true)
+
+
 func _muzzle_cfg() -> Dictionary:
 	return {"max": 3, "ability_slots": 2, "default_targeting": "first", "exclusive_abilities": ["homing", "laser"]}
 
@@ -145,6 +159,22 @@ func _test_tower_build_abilities() -> void:
 	t.check(TowerBuild.eligible_muzzles(homing, "laser", cfg) == [1], "laser and homing exclude each other")
 	var lasered := TowerBuild.with_ability(build, 1, "laser", cfg)
 	t.check(TowerBuild.eligible_muzzles(lasered, "homing", cfg) == [0], "homing cannot join a laser muzzle")
+
+
+func _test_install_costs() -> void:
+	var cfg := {"max": 4, "ability_slots": 2, "default_targeting": "first", "count": 0, "unlocked": 2,
+		"install_costs": [5, 15, 30, 60], "loadout": [[], ["laser"], ["splash"], ["homing"]]}
+	var empty := TowerBuild.create("gun", cfg)
+	t.check(empty.muzzles.is_empty() and TowerBuild.install_cost(empty, cfg) == 5, "first install (the tower itself) costs install_costs[0]")
+	var one := TowerBuild.with_muzzle(empty, cfg)
+	t.check(one.muzzles.size() == 1 and one.muzzles[0].abilities.is_empty(), "first muzzle is the plain gun")
+	t.check(TowerBuild.install_cost(one, cfg) == 15, "next install costs the next price")
+	var two := TowerBuild.with_muzzle(one, cfg)
+	t.check(two.muzzles[1].abilities == ["laser"], "added muzzles carry their loadout ability")
+	t.check(TowerBuild.install_cost(two, cfg) == -1, "nothing to install past the unlocked count")
+	t.check(TowerBuild.install_cost(two, cfg.merged({"unlocked": 9}, true)) == 30, "unlocks raise the install limit")
+	var full := TowerBuild.with_muzzle(TowerBuild.with_muzzle(two, cfg), cfg)
+	t.check(TowerBuild.install_cost(full, cfg.merged({"unlocked": 9}, true)) == -1, "install stops at the muzzle cap")
 
 
 func _test_tower_build_upgrades() -> void:
@@ -196,9 +226,9 @@ func _test_ability_penalties() -> void:
 
 func _test_card_pool() -> void:
 	var cfg: Dictionary = t.load_config()
-	var run := CardPool.with_tower_ready(CardPool.new_run(cfg))
+	var run := CardPool.new_run(_with_tower(cfg))
 	var ids := CardPool.eligible(run, cfg).map(func(card): return CardPool.id(card))
-	t.check("ability:homing" in ids and "upgrade:hero_radius" in ids and "upgrade:tower_damage" in ids, "fresh run offers abilities and upgrades")
+	t.check("ability:splash" in ids and "upgrade:hero_radius" in ids and "upgrade:tower_damage" in ids, "fresh run with a tower offers abilities and upgrades")
 	t.check(not ids.any(func(id): return id.begins_with("muzzle")), "muzzle count is not a card")
 	var damage_card := {"kind": "upgrade", "key": "tower_damage"}
 	var max_damage := CardPool.max_picks(damage_card, cfg)
@@ -222,29 +252,24 @@ func _test_card_pool() -> void:
 	t.check(hero_up.hero.damage > run.hero.damage and hero_up.build == run.build, "hero upgrade leaves tower unchanged")
 
 
-func _test_tower_install() -> void:
+func _test_tower_from_meta() -> void:
 	var cfg: Dictionary = t.load_config()
-	t.check(not cfg.has("hp_growth_per_segment"), "enemy hp does not grow over segments")
-	t.check(cfg.abilities.has("laser") and float(cfg.towers.gun.bullet_speed) > 0.0, "gun fires bullets; laser is an ability")
-	t.check(int(cfg.tower_install_segment) > 0, "tower arrives after the opening segments")
+	t.check(int(cfg.muzzle.count) == 0 and int(cfg.muzzle.unlocked) >= 1, "runs start without a tower, which is installed in-stage")
 	var run := CardPool.new_run(cfg)
-	t.check(not run.tower_ready, "run starts without the tower")
+	t.check(run.build.muzzles.is_empty() and not run.tower_ready, "no muzzles -> no tower")
 	var ids := CardPool.eligible(run, cfg).map(func(card): return CardPool.id(card))
-	t.check(not ids.is_empty() and ids.all(func(id): return id.begins_with("upgrade:hero_")), "only hero cards before the tower (got %s)" % [ids])
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4
-	var granted := CardPool.grant_random(run, cfg, 3, rng)
-	t.check(granted.cards.all(func(card): return CardPool.is_hero_card(card)), "chest grants hero cards before the tower")
-	var ready := CardPool.with_tower_ready(run)
-	t.check(ready.tower_ready and not run.tower_ready, "with_tower_ready returns a new run")
-	t.check(CardPool.eligible(ready, cfg).any(func(card): return card.kind == "ability"), "tower cards unlock with the tower")
-	var instant := CardPool.new_run(cfg.merged({"tower_install_segment": 0}, true))
-	t.check(instant.tower_ready, "install segment 0 starts with the tower")
-
+	t.check(not ids.is_empty() and ids.all(func(id): return id.begins_with("upgrade:hero_")), "only hero cards without a tower (got %s)" % [ids])
+	var armed := CardPool.new_run(cfg.merged({"muzzle": cfg.muzzle.merged({"count": 3}, true)}, true))
+	t.check(armed.tower_ready and armed.build.muzzles.size() == 3, "muzzle count builds the tower")
+	for i in 3:
+		t.check(armed.build.muzzles[i].abilities == cfg.muzzle.loadout[i], "muzzle %d gets its loadout abilities" % i)
+	var locked_cfg := cfg.merged({"abilities": cfg.abilities.merged({"laser": cfg.abilities.laser.merged({"locked": true}, true)}, true)}, true)
+	var ids_locked := CardPool.eligible(CardPool.new_run(_with_tower(cfg)), locked_cfg).map(func(card): return CardPool.id(card))
+	t.check(not ("ability:laser" in ids_locked), "locked abilities are never dealt")
 
 func _test_auto_muzzle_and_grants() -> void:
-	var cfg: Dictionary = t.load_config()
-	var run := CardPool.with_tower_ready(CardPool.new_run(cfg))
+	var cfg: Dictionary = _with_tower(t.load_config())
+	var run := CardPool.new_run(cfg)
 	run = run.merged({"build": TowerBuild.with_muzzle(TowerBuild.with_ability(run.build, 0, "slow", cfg.muzzle), cfg.muzzle)}, true)
 	t.check(CardPool.auto_muzzle(run.build, "poison", cfg) == 1, "auto muzzle prefers the one with fewest abilities")
 	t.check(CardPool.auto_muzzle(run.build, "slow", cfg) == 1, "auto muzzle skips muzzles that already have it")
@@ -265,9 +290,6 @@ func _test_auto_muzzle_and_grants() -> void:
 
 
 func _test_elites() -> void:
-	var elite_cfg := {"start_segment": 2, "every": 2, "growth_every": 4}
-	var counts := range(10).map(func(i): return WavePlanner.elite_count(i, elite_cfg))
-	t.check(counts == [0, 0, 1, 0, 1, 0, 2, 0, 2, 0], "elites appear every 2 segments from 2, growing every 4 (got %s)" % [counts])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2
 	var schedule := WavePlanner.spawn_schedule({"normal": 5}, 10.0, rng, 2)

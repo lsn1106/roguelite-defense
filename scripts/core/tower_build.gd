@@ -9,13 +9,17 @@ extends RefCounted
 const ANY_TYPE := "any"
 
 
+## `muzzle_cfg.count` muzzles (default 1; 0 = no tower yet), muzzle i starting with `loadout[i]` abilities.
 static func create(type: String, muzzle_cfg: Dictionary) -> Dictionary:
+	var muzzles: Array = []
+	for i in int(muzzle_cfg.get("count", 1)):
+		muzzles.append(_loadout_muzzle(muzzle_cfg, i))
 	return {
 		"type": type,
 		"damage_mult": 1.0,
 		"rate_mult": 1.0,
 		"range_bonus": 0.0,
-		"muzzles": [_new_muzzle(muzzle_cfg)],
+		"muzzles": muzzles,
 	}
 
 
@@ -23,11 +27,21 @@ static func can_add_muzzle(build: Dictionary, muzzle_cfg: Dictionary) -> bool:
 	return build.muzzles.size() < int(muzzle_cfg.max)
 
 
+## Adds the next muzzle, carrying its `loadout` abilities.
 static func with_muzzle(build: Dictionary, muzzle_cfg: Dictionary) -> Dictionary:
 	assert(can_add_muzzle(build, muzzle_cfg), "muzzle cap reached")
 	var muzzles: Array = build.muzzles.duplicate(true)
-	muzzles.append(_new_muzzle(muzzle_cfg))
+	muzzles.append(_loadout_muzzle(muzzle_cfg, muzzles.size()))
 	return build.merged({"muzzles": muzzles}, true)
+
+
+## Gold price of installing the next muzzle in-stage (the first one is the tower itself),
+## or -1 when the 성도 unlock count (`unlocked`) or the cap is reached.
+static func install_cost(build: Dictionary, muzzle_cfg: Dictionary) -> int:
+	var next: int = build.muzzles.size()
+	if next >= int(muzzle_cfg.get("unlocked", 0)) or not can_add_muzzle(build, muzzle_cfg):
+		return -1
+	return int(muzzle_cfg.install_costs[next])
 
 
 ## Indices of muzzles that have a free slot, do not already carry `ability`, and hold no ability
@@ -91,6 +105,12 @@ static func stats(build: Dictionary, tower_cfg: Dictionary) -> Dictionary:
 		"interval": float(tower_cfg.interval) / build.rate_mult,
 		"range": float(tower_cfg.range) + build.range_bonus,
 	}
+
+
+static func _loadout_muzzle(muzzle_cfg: Dictionary, index: int) -> Dictionary:
+	var loadout: Array = muzzle_cfg.get("loadout", [])
+	var abilities: Array = loadout[index].duplicate() if index < loadout.size() else []
+	return _new_muzzle(muzzle_cfg).merged({"abilities": abilities}, true)
 
 
 static func _new_muzzle(muzzle_cfg: Dictionary) -> Dictionary:
