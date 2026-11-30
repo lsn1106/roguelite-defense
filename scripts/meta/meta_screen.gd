@@ -3,6 +3,8 @@ extends Control
 
 signal buy_requested(node_id: String)
 signal launch_requested(stage: int)
+signal reset_requested
+signal debug_shards_requested
 
 const BACKGROUND := Color(0.08, 0.09, 0.14)
 const AFFORDABLE := Color(1.0, 0.9, 0.5)
@@ -13,11 +15,18 @@ const STAGE_SIZE := Vector2(250, 64)
 const COLUMNS_POS := Vector2(40, 110)
 const STAGES_POS := Vector2(40, 600)
 const GAP := 14
+const RESET_POS := Vector2(1080, 20)
+const RESET_SIZE := Vector2(160, 40)
+const RESET_TEXT := "진행 초기화"
+const RESET_ARMED_TEXT := "한 번 더 누르면 초기화"
+const DANGER := Color(1.0, 0.45, 0.4)
+const DEBUG_SHARDS_POS := Vector2(1080, 70)
 
 var _header: Label
 var _error: Label
 var _columns: HBoxContainer
 var _stages: HBoxContainer
+var _reset: Button
 var _default_stage := 0
 
 
@@ -32,6 +41,15 @@ func _init() -> void:
 	_error.add_theme_color_override("font_color", Color(1, 0.4, 0.4))
 	_columns = _make_row(COLUMNS_POS)
 	_stages = _make_row(STAGES_POS)
+	_reset = _make_button(RESET_TEXT, RESET_SIZE, LOCKED)
+	_reset.position = RESET_POS
+	_reset.pressed.connect(func(): reset_requested.emit())
+	add_child(_reset)
+	if OS.is_debug_build():
+		var shards := _make_button("[디버그] 별가루 +100", RESET_SIZE, LOCKED)
+		shards.position = DEBUG_SHARDS_POS
+		shards.pressed.connect(func(): debug_shards_requested.emit())
+		add_child(shards)
 
 
 func refresh(meta: Dictionary, tree: Dictionary, stages: Array) -> void:
@@ -49,6 +67,12 @@ func refresh(meta: Dictionary, tree: Dictionary, stages: Array) -> void:
 		_columns.add_child(_make_column(branch, meta, tree))
 	for i in stages.size():
 		_stages.add_child(_make_stage_button(i, stages[i], meta, i < unlocked))
+
+
+## Armed = the next reset press wipes progress.
+func show_reset_armed(is_armed: bool) -> void:
+	_reset.text = RESET_ARMED_TEXT if is_armed else RESET_TEXT
+	_reset.add_theme_color_override("font_color", DANGER if is_armed else LOCKED)
 
 
 func show_error(text: String) -> void:
@@ -82,7 +106,9 @@ func _make_node_button(entry: Dictionary, meta: Dictionary, tree: Dictionary) ->
 		price = "필요: %s" % MetaTree.node(tree, entry.requires).name
 	var can_buy := MetaTree.can_buy(meta, tree, entry.id)
 	var color := MAXED if is_maxed else (AFFORDABLE if can_buy else LOCKED)
-	var button := _make_button("%s  Lv %d/%d\n%s\n%s" % [entry.name, level, int(entry.max_level), entry.desc, price], NODE_SIZE, color)
+	var next := MetaTree.next_effect(entry, level)
+	var desc: String = entry.desc if next == "" else "%s · %s" % [entry.desc, next]
+	var button := _make_button("%s  Lv %d/%d\n%s\n%s" % [entry.name, level, int(entry.max_level), desc, price], NODE_SIZE, color)
 	button.disabled = not can_buy
 	button.pressed.connect(func(): buy_requested.emit(entry.id))
 	return button
@@ -92,7 +118,7 @@ func _make_stage_button(index: int, stage: Dictionary, meta: Dictionary, is_open
 	var status := "잠김 — 이전 스테이지 클리어 필요"
 	if is_open:
 		var clears := MetaState.clears(meta, index)
-		var best := "클리어 %d회" % clears if clears > 0 else "최고 구간 %d/%d" % [MetaState.best_segment(meta, index), stage.counts.size()]
+		var best := "클리어 %d회" % clears if clears > 0 else "최고 구간 %d/%d" % [MetaState.best_segment(meta, index), stage.segments.size()]
 		status = "출격 · 보상 ×%s · %s" % [str(stage.reward_mult), best]
 	var button := _make_button("%s\n%s" % [stage.name, status], STAGE_SIZE, AFFORDABLE if is_open else LOCKED)
 	button.disabled = not is_open

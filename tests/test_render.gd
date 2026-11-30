@@ -35,7 +35,6 @@ func _test_encode() -> void:
 	hurt.position = Vector2(12.0, -34.0)
 	hurt.apply_slow(1.0, 0.5)
 	hurt.apply_poison(1.0, 1.0)
-	hurt.is_elite = true
 	hurt.heal_charge = 0.4
 	swarm.add(hurt)
 	var buffer := swarm.render_buffer(3)
@@ -43,7 +42,7 @@ func _test_encode() -> void:
 	t.check(buffer.size() == 3 * s, "buffer holds `capacity` instances")
 	t.check(buffer[12] == 1.0 and buffer[13] == 0.0 and buffer[14] == 0.0, "full-hp plain enemy: hp 1, no flags, no heal charge")
 	t.check(is_equal_approx(buffer[s + 12], 0.25), "hp ratio in custom r")
-	t.check(int(buffer[s + 13]) == EnemyLayer.FLAG_SLOWED | EnemyLayer.FLAG_POISONED | EnemyLayer.FLAG_ELITE, "status flags in custom g")
+	t.check(int(buffer[s + 13]) == EnemyLayer.FLAG_SLOWED | EnemyLayer.FLAG_POISONED, "status flags in custom g")
 	t.check(is_equal_approx(buffer[s + 14], 0.4), "heal charge in custom b")
 	var transform := [buffer[s], buffer[s + 1], buffer[s + 2], buffer[s + 3], buffer[s + 4], buffer[s + 5], buffer[s + 6], buffer[s + 7]]
 	t.check(transform == [8.0, 0.0, 0.0, 12.0, 0.0, 8.0, 0.0, -34.0], "instance sits on the enemy, scaled by its radius")

@@ -34,4 +34,6 @@ func _draw_effects() -> void:
 
 
 func _draw_cursor() -> void:
+	if not game.stage_run.is_hero_enabled():
+		return
 	draw_arc(game.cursor_position(), game.stage_run.loadout.hero.radius, 0.0, TAU, 48, Color(1, 1, 1, 0.35), 1.5, true)

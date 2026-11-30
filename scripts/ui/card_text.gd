@@ -94,25 +94,21 @@ static func _upgrade_body(key: String, build: Dictionary, hero: Dictionary, cfg:
 
 
 ## Multi-line preview for the card picker.
-static func preview_block(composition: Dictionary, elites: int, seconds_until: float, enemies_cfg: Dictionary) -> String:
+static func preview_block(composition: Dictionary, seconds_until: float, enemies_cfg: Dictionary) -> String:
 	if composition.is_empty():
 		return "마지막 구간 — %.0f초 버티면 승리" % seconds_until
 	var lines: Array[String] = ["다음 구간 (%.0f초 후)" % seconds_until]
 	for type in composition:
 		var enemy: Dictionary = enemies_cfg[type]
 		lines.append("%s ×%d — %s" % [enemy.name, composition[type], enemy.desc])
-	if elites > 0:
-		lines.append("엘리트 ×%d — 처치 시 보물상자" % elites)
 	return "\n".join(lines)
 
 
 ## One-line preview for the HUD.
-static func preview_line(composition: Dictionary, elites: int, enemies_cfg: Dictionary) -> String:
+static func preview_line(composition: Dictionary, enemies_cfg: Dictionary) -> String:
 	if composition.is_empty():
 		return "다음: 없음 (마지막 구간)"
 	var parts: Array[String] = []
 	for type in composition:
 		parts.append("%s×%d" % [enemies_cfg[type].name, composition[type]])
-	if elites > 0:
-		parts.append("엘리트×%d" % elites)
 	return "다음: " + " ".join(parts)

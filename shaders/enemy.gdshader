@@ -1,5 +1,5 @@
 // One enemy per MultiMesh instance. The quad spans EXTENT enemy radii in each direction around the center.
-// INSTANCE_CUSTOM: r = hp ratio, g = status flags (1 slowed, 2 poisoned, 4 elite), b = heal charge 0..1.
+// INSTANCE_CUSTOM: r = hp ratio, g = status flags (1 slowed, 2 poisoned), b = heal charge 0..1.
 shader_type canvas_item;
 
 const float EXTENT = 2.1;
@@ -8,7 +8,6 @@ const vec3 POISON = vec3(0.75, 0.4, 0.95);
 const vec3 HEAL = vec3(0.4, 1.0, 0.6);
 const vec3 HP = vec3(0.9, 0.3, 0.3);
 const vec3 HP_BACK = vec3(0.2, 0.2, 0.2);
-const vec3 ELITE = vec3(1.0, 0.82, 0.25);
 
 varying vec4 tint;
 varying vec4 custom;
@@ -39,10 +38,6 @@ void fragment() {
 	float aa = max(fwidth(d), 0.001);
 	int flags = int(custom.g + 0.5);
 	vec4 c = vec4(0.0);
-	if ((flags & 4) != 0) {
-		c = over(c, ELITE, 0.25 * (1.0 - smoothstep(2.0 - aa, 2.0, d)));
-		c = over(c, ELITE, band(d, 1.25, 1.45, aa));
-	}
 	if (custom.r < 0.999) {
 		float filled = step(turn(p), custom.r);
 		c = over(c, mix(HP_BACK, HP, filled), band(d, 1.6, 1.85, aa));

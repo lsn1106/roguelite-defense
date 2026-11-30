@@ -223,7 +223,6 @@ PackedFloat32Array SwarmCore::render_buffer(int64_t p_capacity) {
 		int flags = 0;
 		flags |= enemy.is_slowed() ? FLAG_SLOWED : 0;
 		flags |= enemy.is_poisoned() ? FLAG_POISONED : 0;
-		flags |= enemy.is_elite ? FLAG_ELITE : 0;
 		const float values[RENDER_STRIDE] = {
 			r, 0.0f, 0.0f, enemy.position.x,
 			0.0f, r, 0.0f, enemy.position.y,

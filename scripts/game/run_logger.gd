@@ -15,7 +15,6 @@ func begin(run_seed: int) -> void:
 		"picks": [],
 		"segments": [],
 		"targeting_changes": [],
-		"chests": [],
 	}
 	is_active = true
 
@@ -41,11 +40,6 @@ func log_targeting(segment: int, run_time: float, muzzle_index: int, axis: Strin
 		return
 	_data.targeting_changes.append({"segment": segment, "time": run_time, "muzzle": muzzle_index, axis: value})
 
-
-func log_chest(segment: int, run_time: float, cards: Array) -> void:
-	if not is_active:
-		return
-	_data.chests.append({"segment": segment, "time": run_time, "cards": cards})
 
 
 ## Writes the log and returns its absolute path, or "" on failure.

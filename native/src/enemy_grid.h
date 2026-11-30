@@ -12,7 +12,7 @@ namespace godot {
 class EnemyGrid {
 public:
 	static constexpr int SECTORS = 96;
-	static constexpr double MARGIN = 24.0; // >= the largest enemy radius (elite big: 14 × 1.4)
+	static constexpr double MARGIN = 24.0; // >= the largest enemy radius (big: 14)
 
 	void rebuild(const std::vector<EnemyData> &p_enemies);
 	// Slots of enemies that may lie within `radius` (+ their own radius) of `center`, in a stable order

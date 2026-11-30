@@ -1,5 +1,5 @@
 extends Node2D
-## Background layer (orbit, coverage, base, chests) and owner of the enemy and overlay layers drawn above it.
+## Background layer (orbit, coverage, sticky patches, base) and owner of the enemy and overlay layers drawn above it.
 ## Origin = orbit center.
 
 const EnemyLayer := preload("res://scripts/game/enemy_layer.gd")
@@ -10,7 +10,7 @@ const BASE_RADIUS := 12.0
 const RING_GAP := 5.0
 const SAFE_COLOR := Color(0.45, 0.5, 0.6)
 const DANGER_COLOR := Color(0.95, 0.25, 0.25)
-const CHEST_BORDER := Color(1.0, 0.85, 0.3)
+const ZONE_ALPHA := 0.25
 
 var game: Node  # game.gd; untyped to avoid a cyclic preload
 var _enemies: MultiMeshInstance2D
@@ -40,31 +40,68 @@ func _draw() -> void:
 	_draw_orbit()
 	if game.show_coverage and game.stage_run.loadout.tower_ready:
 		_draw_coverage()
+	_draw_zones()
 	_draw_base()
-	_draw_chests()
 
 
+## Every track of the stage; the current segment's tracks are drawn bright (red as the orbit fills).
 func _draw_orbit() -> void:
-	var danger := clampf(float(game.stage_run.swarm.size()) / float(game.stage_run.cfg.orbit_cap), 0.0, 1.0)
+	var r: StageRun = game.stage_run
+	var danger := clampf(float(r.swarm.size()) / float(r.cfg.orbit_cap), 0.0, 1.0)
+	var current := r.active_tracks()
+	var drawn := {}
+	for scale in r.stage_info().tracks.values() + current:
+		if drawn.has(float(scale)):
+			continue
+		drawn[float(scale)] = true
+		var is_current := float(scale) in current
+		var color := SAFE_COLOR.lerp(DANGER_COLOR, danger) if is_current else Color(SAFE_COLOR, 0.3)
+		draw_polyline(_ellipse(float(scale)), color, 2.0 if is_current else 1.0, true)
+
+
+func _ellipse(scale: float) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	for i in ORBIT_SAMPLES + 1:
-		points.append(game.stage_run.orbit.point_at(TAU * i / ORBIT_SAMPLES))
-	draw_polyline(points, SAFE_COLOR.lerp(DANGER_COLOR, danger), 2.0, true)
-	var inner := PackedVector2Array()  # how far worn-down enemies sink toward the base
-	for point in points:
-		inner.append(point * float(game.stage_run.cfg.orbit.min_scale))
-	draw_polyline(inner, Color(SAFE_COLOR, 0.25), 1.0, true)
+		points.append(game.stage_run.orbit.point_at(TAU * i / ORBIT_SAMPLES) * scale)
+	return points
 
 
+## Each ranged tower's reach, and the parts of the current tracks it covers.
 func _draw_coverage() -> void:
-	var radius: float = TowerBuild.stats(game.stage_run.loadout.build, game.stage_run.tower_cfg()).range
-	var color := Color.html(game.stage_run.tower_cfg().color)
-	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 96, Color(color, 0.15), 1.0, true)
-	for arc in game.stage_run.orbit.covered_arcs(radius):
-		draw_polyline(arc, Color(color, 0.55), 6.0, true)
+	var r: StageRun = game.stage_run
+	var tracks: Array[Orbit] = []
+	for scale in r.active_tracks():
+		tracks.append(Orbit.new(r.orbit.a * scale, r.orbit.b * scale))
+	var shown := {}
+	for i in r.loadout.build.muzzles.size():
+		var muzzle: Dictionary = r.loadout.build.muzzles[i]
+		if "homing" in muzzle.abilities or str(muzzle.get("attack", "shot")) in ["pull", "none"]:
+			continue
+		var radius: float = TowerBuild.muzzle_stats(r.loadout.build, i, r.tower_cfg(), r.cfg.abilities).range
+		if shown.has(radius):
+			continue
+		shown[radius] = true
+		var color := TowerSystem.muzzle_color(muzzle, r.tower_cfg(), r.cfg.abilities)
+		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 96, Color(color, 0.15), 1.0, true)
+		for track in tracks:
+			for arc in track.covered_arcs(radius):
+				draw_polyline(arc, Color(color, 0.55), 6.0, true)
 
 
 ## One ring per muzzle, colored by its first ability.
+## Sticky lines: a thick band from the base outward that fades as it nears going off.
+func _draw_zones() -> void:
+	var sticky: Dictionary = game.stage_run.cfg.abilities.get("sticky", {})
+	if sticky.is_empty():
+		return
+	var color := Color.html(sticky.color)
+	for zone: Dictionary in game.stage_run.towers.zones:
+		var fade := clampf(float(zone.left) / float(zone.on), 0.0, 1.0)
+		var tip: Vector2 = zone.direction * float(sticky.length)
+		draw_line(Vector2.ZERO, tip, Color(color, ZONE_ALPHA * fade), float(zone.radius) * 2.0)
+		draw_line(Vector2.ZERO, tip, Color(color, fade), 1.5, true)
+
+
 func _draw_base() -> void:
 	draw_circle(Vector2.ZERO, BASE_RADIUS, Color(0.85, 0.85, 0.9))
 	if not game.stage_run.loadout.tower_ready:
@@ -72,17 +109,3 @@ func _draw_base() -> void:
 	for i in game.stage_run.loadout.build.muzzles.size():
 		var color := TowerSystem.muzzle_color(game.stage_run.loadout.build.muzzles[i], game.stage_run.tower_cfg(), game.stage_run.cfg.abilities)
 		draw_arc(Vector2.ZERO, BASE_RADIUS + RING_GAP * (i + 1), 0.0, TAU, 48, color, 2.0, true)
-
-
-## Square chest with an hp bar and a ring that drains as its lifetime runs out.
-func _draw_chests() -> void:
-	var fill := Color.html(game.stage_run.cfg.chest.color)
-	for chest: Chest in game.stage_run.chests.chests:
-		var half := Vector2(chest.radius, chest.radius)
-		draw_rect(Rect2(chest.position - half, half * 2.0), fill)
-		draw_rect(Rect2(chest.position - half, half * 2.0), CHEST_BORDER, false, 2.0)
-		var life := chest.life_left / chest.lifetime
-		draw_arc(chest.position, chest.radius * 1.8, -PI / 2.0, -PI / 2.0 + TAU * life, 32, CHEST_BORDER, 2.0, true)
-		var bar := Rect2(chest.position + Vector2(-chest.radius, chest.radius + 4.0), Vector2(chest.radius * 2.0, 3.0))
-		draw_rect(bar, Color(0.2, 0.2, 0.2))
-		draw_rect(Rect2(bar.position, Vector2(bar.size.x * chest.hp / chest.max_hp, bar.size.y)), CHEST_BORDER)

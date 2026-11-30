@@ -1,17 +1,18 @@
 extends SceneTree
-## Meta progression simulation: a bot plays the highest unlocked stage, banks shards, buys the cheapest
-## affordable 성도 nodes, and plays again. Prints per-run stage, progress and cumulative play time.
-## In-stage, the bot installs the tower / next muzzle as soon as it has the gold.
-## The cursor chases like balance_sim but moves at CURSOR_SPEED px/s instead of teleporting.
-## Usage: Godot --headless --path . --script res://tools/meta_sim.gd   (META_SEEDS, META_RUNS env to override)
+## Meta progression simulation on expected shards. Step n: buy 성도 nodes (cheapest first) with the shards
+## the previous steps earned on average, play stage 1 with the same META_SEEDS seeds, record the clear rate
+## and add the mean shards earned. One table, one column group per tech combo.
+## In a run the bot spins whenever it can, fuses its weakest tower into the strongest of its kind while the
+## slot is locked, picks the combo's techs and skips a segment as soon as it may.
+## Usage: Godot --headless --path . --script res://tools/meta_sim.gd
+##   META_RUNS (steps, default 15), META_SEEDS (runs per step, default 10),
+##   META_TECHS (combos split by ";", e.g. "sniper,cluster;buckshot,tractor"), META_VERBOSE (towers per run)
 
 const STEP := 0.1
-const MAX_STEPS := 18000  # 30 minutes of game time per run
-const CURSOR_SPEED := 1200.0
+const MAX_STEPS := 21000  # 35 minutes of game time per run (a stage is ~22)
 const TREE_PATH := "res://data/meta_tree.json"
-
-var _rng := RandomNumberGenerator.new()
-var _tower_at := 0.0  # run time when the tower was installed in the last run (run length if never)
+const NO_CURSOR := Vector2(99999, 99999)  # cursor attack is off (ADR-0004)
+const STAGE := 0
 
 
 func _initialize() -> void:
@@ -20,83 +21,100 @@ func _initialize() -> void:
 		config_node.name = "Config"
 		root.add_child(config_node)
 	await process_frame
+	var base: Dictionary = root.get_node("Config").data
 	var tree := MetaTree.load_tree(TREE_PATH)
-	var seeds := int(OS.get_environment("META_SEEDS")) if OS.get_environment("META_SEEDS") != "" else 3
-	var runs := int(OS.get_environment("META_RUNS")) if OS.get_environment("META_RUNS") != "" else 25
-	var rows: Array = []
-	for s in seeds:
-		rows.append(_campaign(tree, s, runs))
-	print("run | stage | segment | run sec | total min | kills | shards | nodes | tower at | cleared   (mean over %d seeds)" % seeds)
-	for r in runs:
-		var mean := func(key): return rows.map(func(c): return float(c[r][key])).reduce(func(a, b): return a + b, 0.0) / seeds
-		print("%3d | %5.1f | %7.1f | %7.0f | %9.1f | %5.0f | %6d | %5.1f | %7.0fs | %d/%d" % [
-			r + 1, mean.call("stage") + 1.0, mean.call("segment"), mean.call("run_sec"), mean.call("total_min"),
-			mean.call("kills"), roundi(mean.call("shards")), mean.call("nodes"), mean.call("tower_at"),
-			rows.filter(func(c): return c[r].cleared).size(), seeds,
-		])
+	var steps := _env_int("META_RUNS", 15)
+	var seeds := _env_int("META_SEEDS", 10)
+	var combos := _combos()
+	var columns := combos.map(func(combo): return _progress(base, tree, combo, steps, seeds))
+	print("판 | " + " | ".join(combos.map(func(c): return "%s: 구간 · 클리어 · 노드" % (",".join(c) if not c.is_empty() else "기본"))))
+	for n in steps:
+		print("%2d | " % (n + 1) + " | ".join(columns.map(func(rows): return "%4.1f · %3d%% · %d" % [rows[n].segment, rows[n].clear_pct, rows[n].nodes])))
 	quit()
 
 
-func _campaign(tree: Dictionary, campaign_seed: int, runs: int) -> Array:
-	_rng.seed = campaign_seed
+## One row per step: mean segment reached, clear %, 성도 levels owned.
+func _progress(base: Dictionary, tree: Dictionary, techs: Array, steps: int, seeds: int) -> Array:
 	var meta := MetaState.initial()
-	var total_min := 0.0
-	var history: Array = []
-	var base: Dictionary = root.get_node("Config").data
-	for r in runs:
-		var stage := MetaState.unlocked_stages(meta, base.stages.size()) - 1
-		var stage_run := StageRun.new(MetaTree.apply(base, tree, meta), stage, campaign_seed * 1000 + r + 1)
-		var summary := _play(stage_run)
-		var kills: int = stage_run.harvest.kills
-		var tower_at: float = _tower_at
-		meta = MetaState.after_run(meta, summary)
-		meta = _shop(meta, tree)
-		total_min += summary.run_time / 60.0
-		history.append({
-			"stage": summary.stage, "segment": summary.segment, "run_sec": summary.run_time, "total_min": total_min,
-			"kills": kills, "tower_at": tower_at, "shards": floori(summary.shards), "nodes": _total_levels(meta), "cleared": summary.cleared,
-		})
-	return history
+	var rows: Array = []
+	var last := {}
+	for n in steps:
+		meta = MetaTree.buy_cheapest(meta, tree)
+		if last.is_empty() or last.levels != meta.levels:  # same seeds every step: same levels, same result
+			last = _play_seeds(MetaTree.apply(base, tree, meta), techs, seeds).merged({"levels": meta.levels, "nodes": _total_levels(meta)})
+		rows.append(last)
+		meta = meta.merged({"shards": int(meta.shards) + roundi(last.shards)}, true)
+	return rows
 
 
-func _play(run: StageRun) -> Dictionary:
-	var cursor := Vector2.ZERO
+## Plays seeds 1..`seeds` (the same every step, so steps differ only by the 성도): mean segment, clear %, mean shards.
+func _play_seeds(cfg: Dictionary, techs: Array, seeds: int) -> Dictionary:
+	var segments := 0.0
+	var clears := 0
+	var shards := 0.0
+	for k in seeds:
+		var run := StageRun.new(cfg, STAGE, k + 1)
+		var summary := _play(run, techs)
+		segments += summary.segment
+		clears += 1 if summary.cleared else 0
+		shards += float(summary.shards)
+		if OS.get_environment("META_VERBOSE") != "":
+			print("%s seed %d: segment %d %s · %s" % [",".join(techs), k + 1, summary.segment, summary.reason, _towers_text(run)])
+	return {"segment": segments / seeds, "clear_pct": roundi(100.0 * clears / seeds), "shards": shards / seeds}
+
+
+func _play(run: StageRun, techs: Array) -> Dictionary:
 	var steps := 0
-	_tower_at = -1.0
 	while not run.is_over() and steps < MAX_STEPS:
 		steps += 1
-		if run.cards.needs_muzzle():
-			var eligible := run.cards.eligible_muzzles(run.loadout, run.cfg)
-			run.choose_muzzle(eligible[_rng.randi_range(0, eligible.size() - 1)])
-		elif run.cards.is_open():
-			run.choose_card(_rng.randi_range(0, run.cards.offered.size() - 1))
-		else:
-			run.install_next()
-			if _tower_at < 0.0 and run.loadout.tower_ready:
-				_tower_at = run.run_time
-			cursor = SimBot.approach(cursor, SimBot.chase_target(run), CURSOR_SPEED * STEP)
-			run.step(STEP, cursor)
-	if _tower_at < 0.0:
-		_tower_at = run.run_time
+		while run.spin():
+			pass
+		_fuse(run, techs)
+		run.step(STEP, NO_CURSOR)
+		run.skip()
 	return run.summary()
 
 
-## Buys the cheapest affordable node until nothing is affordable.
-func _shop(meta: Dictionary, tree: Dictionary) -> Dictionary:
-	var current := meta
-	while true:
-		var best := ""
-		var best_cost := 0
-		for entry in tree.nodes:
-			if MetaTree.can_buy(current, tree, entry.id):
-				var price := MetaTree.cost(entry, MetaState.level(current, entry.id))
-				if best == "" or price < best_cost:
-					best = entry.id
-					best_cost = price
-		if best == "":
-			return current
-		current = MetaTree.buy(current, tree, best)
-	return current
+## While the slot is locked: fuses the lowest-level tower into the highest-level other tower of its kind
+## (any kind when it is the only one); then picks a tech for every tower waiting for one.
+func _fuse(run: StageRun, techs: Array) -> void:
+	while run.is_slot_locked():
+		var levels: Array = run.loadout.build.muzzles.map(func(m): return int(m.get("level", 1)))
+		var from := levels.find(levels.min())
+		var into := _fuse_target(run, from, true)
+		if into < 0:
+			into = _fuse_target(run, from, false)
+		if into < 0 or not run.fuse(from, into):
+			break
+	for i in run.tower_count():
+		if run.needs_tech(i):
+			for tech in techs + run.loadout.build.muzzles[i].techs.keys():
+				if run.choose_tech(i, tech):
+					break
+
+
+## Highest-level tower `from` can fuse into (`same_kind`: only towers of its kind).
+func _fuse_target(run: StageRun, from: int, same_kind: bool) -> int:
+	var muzzles: Array = run.loadout.build.muzzles
+	var best := -1
+	for i in muzzles.size():
+		if same_kind and muzzles[i].get("kind", "") != muzzles[from].get("kind", ""):
+			continue
+		if i != from and TowerFusion.can_fuse(run.loadout.build, from, i, run.cfg.slot.fusion) and (best < 0 or int(muzzles[i].level) > int(muzzles[best].level)):
+			best = i
+	return best
+
+
+## META_TECHS split by ";" into combos; one default combo (first listed techs) when unset.
+func _combos() -> Array:
+	var wanted := OS.get_environment("META_TECHS")
+	if wanted == "":
+		return [[]]
+	return Array(wanted.split(";")).map(func(combo): return Array(combo.split(",")))
+
+
+func _towers_text(run: StageRun) -> String:
+	return ", ".join(run.loadout.build.muzzles.map(func(m): return "%s Lv%d %s" % [m.get("kind", "?"), int(m.get("level", 1)), m.get("tech", "")]))
 
 
 func _total_levels(meta: Dictionary) -> int:
@@ -104,3 +122,8 @@ func _total_levels(meta: Dictionary) -> int:
 	for id in meta.levels:
 		total += int(meta.levels[id])
 	return total
+
+
+func _env_int(key: String, fallback: int) -> int:
+	var value := OS.get_environment(key)
+	return int(value) if value != "" else fallback

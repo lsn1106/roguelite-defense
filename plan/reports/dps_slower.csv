@@ -1,0 +1,12 @@
+﻿이름,key,fp,scattered ∞,scattered 기본,packed ∞,packed 기본
+슬로워 Lv1,slower:1:,51cef2e4,6.2,5.5,6.2,5.5
+슬로워 Lv2,slower:2:,51cef2e4,10.5,8.3,10.5,8.3
+슬로워 Lv3,slower:3:,51cef2e4,17.7,14.3,17.5,14.2
+슬로워 Lv4,slower:4:,51cef2e4,29.9,16.7,29.9,16.7
+슬로워 Lv5,slower:5:,51cef2e4,50.4,40.0,50.4,40.0
+끈끈이 투척 Lv3,slower:3:sticky,51cef2e4,0.0,0.0,0.0,0.0
+끈끈이 투척 Lv4,slower:4:sticky,51cef2e4,0.0,0.0,0.0,0.0
+끈끈이 투척 Lv5,slower:5:sticky,51cef2e4,0.0,0.0,0.0,0.0
+얼음분사 Lv3,slower:3:frost,51cef2e4,39.7,14.3,0.0,0.0
+얼음분사 Lv4,slower:4:frost,51cef2e4,67.2,33.3,0.0,0.0
+얼음분사 Lv5,slower:5:frost,51cef2e4,113.4,40.0,0.0,0.0

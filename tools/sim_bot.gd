@@ -5,10 +5,8 @@ extends RefCounted
 const OFFSCREEN := Vector2(99999, 99999)
 
 
-## Breaks chests first, otherwise follows the furthest-traveled enemy of the StageRun.
+## Follows the furthest-traveled enemy of the StageRun.
 static func chase_target(run: StageRun) -> Vector2:
-	if not run.chests.chests.is_empty():
-		return run.chests.chests[0].position
 	var target := run.swarm.pick_target(INF, "first")  # furthest traveled; the swarm holds no dead between steps
 	return target.position if target != null else OFFSCREEN
 

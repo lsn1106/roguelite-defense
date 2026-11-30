@@ -1,5 +1,5 @@
 extends RefCounted
-## StageRun through its interface, without a scene: spawning, hero attack, harvest, installs,
+## StageRun through its interface, without a scene: spawning, hero attack, harvest, slot spins,
 ## clear/overflow, card picks, determinism.
 
 var t: SceneTree
@@ -12,26 +12,69 @@ func run(runner: SceneTree) -> void:
 	_test_targeting()
 	_test_cards_disabled()
 	_test_card_flow()
+	_test_hero_disabled()
 	_test_cursor_kill_harvest()
-	_test_elite_chest_shards()
-	_test_install()
+	_test_segment_clear_bonus()
+	_test_locked_tower()
+	_test_elite_bounty()
+	_test_start_tower()
+	_test_spin()
+	_test_nudge()
+	_test_nudge_bank()
+	_test_stage_towers()
+	_test_fusion()
+	_test_mine_income()
 	_test_stage_clear()
+	_test_tracks()
+	_test_skip()
 	_test_overflow()
+	_test_sweep_timeout()
+	_test_forfeit()
 	_test_determinism()
 
 
-## Real config with `muzzles` installed from the start and optional overrides.
+## Run timing and per-segment counts for mechanics tests, independent of the balanced stage.
+const TEST_TIMING := {"segment_seconds": 10, "final_sweep_seconds": 60}
+const TEST_COUNTS := [5, 7, 9, 11, 13, 15]
+
+
+## Real config with `muzzles` installed from the start (instead of the starting slot towers), test timing and optional overrides.
 func _cfg(muzzles := 2, overrides := {}) -> Dictionary:
-	var cfg: Dictionary = t.load_config()
-	cfg = cfg.merged({"muzzle": cfg.muzzle.merged({"count": muzzles}, true)}, true)
+	var cfg: Dictionary = t.load_config().merged(TEST_TIMING, true)
+	cfg = cfg.merged({"muzzle": cfg.muzzle.merged({"count": muzzles}, true), "slot": cfg.slot.merged({"start_towers": []}, true)}, true)
+	cfg = cfg.merged({"stages": [_with_counts(cfg.stages[0], TEST_COUNTS)]}, true)
+	var unlocked := {}
+	for kind in cfg.slot.towers:
+		unlocked[kind] = cfg.slot.towers[kind].merged({"locked": false}, true)
+	cfg = cfg.merged({"slot": cfg.slot.merged({"towers": unlocked}, true)}, true)
 	return cfg.merged(overrides, true)
 
 
-## A one-stage config: `counts` per segment, no elites unless given.
-func _single_stage(counts: Array, elites := [], overrides := {}) -> Dictionary:
+## `stage` with `counts` per segment, all from its first spawner, handing out every tower.
+func _with_counts(stage: Dictionary, counts: Array) -> Dictionary:
+	var spawner: String = stage.spawners.keys()[0]
+	var result := stage.merged({"segments": counts.map(func(n): return {"spawns": {spawner: n}})}, true)
+	result.erase("towers")
+	return result
+
+
+## A one-stage config: `counts` per segment, all from the stage's first spawner.
+func _single_stage(counts: Array, overrides := {}) -> Dictionary:
 	var cfg := _cfg(0, overrides)
-	var stage: Dictionary = cfg.stages[0].merged({"counts": counts, "elites": elites if not elites.is_empty() else counts.map(func(_c): return 0)}, true)
+	return cfg.merged({"stages": [_with_counts(cfg.stages[0], counts)]}, true)
+
+
+## A one-stage config with its own tracks, spawners and segments.
+func _spawner_stage(tracks: Dictionary, spawners: Dictionary, segments: Array) -> Dictionary:
+	var cfg := _cfg(0)
+	var stage: Dictionary = cfg.stages[0].merged({"tracks": tracks, "spawners": spawners, "segments": segments}, true)
 	return cfg.merged({"stages": [stage]}, true)
+
+
+## Real config with the hero (cursor attack) switched on.
+func _hero_cfg() -> Dictionary:
+	var cfg := _cfg(0)
+	return cfg.merged({"hero": cfg.hero.merged({"enabled": true}, true)}, true)
 
 
 func _enemy_at(r: StageRun, type: String, at_t: float, hp_ratio := 1.0) -> Enemy:
@@ -52,17 +95,18 @@ func _test_initial_state() -> void:
 	t.check(not r.is_over() and r.segment == 0, "run starts at segment 0")
 	t.check(r.loadout.build.muzzles.size() == 2 and r.loadout.tower_ready, "configured muzzles are installed from the start")
 	t.check(r.loadout.build.muzzles[1].abilities == r.cfg.muzzle.loadout[1], "each muzzle carries its loadout ability")
-	t.check(r.plan.size() == r.stage_info().counts.size(), "run plays the selected stage")
+	t.check(r.plan.size() == r.stage_info().segments.size(), "run plays the selected stage")
 	t.check(r.harvest.gold == float(r.cfg.gold.start), "gold starts at gold.start")
 
 
 func _test_tower_fires() -> void:
 	var r := StageRun.new(_cfg(1), 0, 1)
-	var target := _enemy_at(r, "normal", PI / 2.0, 0.2)  # worn down near the minor axis -> sinks into range
-	target.speed = 0.0  # stays near the minor axis while its orbit shrinks
-	for i in 30:  # the orbit shrinks slowly (shrink_speed), so give it time to come within range
+	var target := _enemy_at(r, "normal", PI / 2.0)
+	target.speed = 0.0
+	target.track = 0.5  # a small orbit near the minor axis: inside the muzzle's range
+	for i in 30:
 		r.step(0.1, Vector2(99999, 99999))
-	t.check(r.towers.bullets_fired > 0 or target.hp < target.max_hp * 0.2, "installed tower fires")
+	t.check(r.towers.bullets_fired > 0 and target.hp < target.max_hp, "installed tower fires")
 
 
 func _test_targeting() -> void:
@@ -74,7 +118,7 @@ func _test_targeting() -> void:
 	r.cycle_targeting(0, -1)
 	t.check(r.loadout.build.muzzles[0].targeting == "first", "cycle_targeting can go back")
 	var types: Array = r.prefer_options()
-	t.check(types[0] == TowerBuild.ANY_TYPE and types.size() == r.stage_info().enemies.size() + 1, "prefer options are any + the stage's enemy types")
+	t.check(types[0] == [] and types[1] == [r.stage_info().enemies[0]] and types.size() == r.stage_info().enemies.size() + 1, "prefer options are any + each of the stage's enemy types")
 	r.cycle_prefer(0, -1)
 	t.check(r.loadout.build.muzzles[0].prefer == types.back(), "cycle_prefer wraps backwards")
 	r.cycle_targeting(9, 1)
@@ -106,52 +150,180 @@ func _test_card_flow() -> void:
 	t.check(int(r.loadout.picks.get("ability:poison", 0)) == 1, "picked cards are counted")
 
 
-func _test_cursor_kill_harvest() -> void:
+func _test_hero_disabled() -> void:
 	var r := StageRun.new(_cfg(0), 0, 1)
+	t.check(not bool(r.cfg.hero.get("enabled", true)), "the cursor attack is off in this version")
+	var enemy := _enemy_at(r, "normal", PI / 2.0)
+	enemy.speed = 0.0
+	for i in 10:
+		r.step(0.1, enemy.position)
+	t.check(enemy.hp == enemy.max_hp, "with the hero off the cursor deals no damage")
+	t.check(r.harvest.gold == float(r.cfg.gold.start) and r.harvest.gold >= float(r.spin_cost()), "the stage starts with gold for spins (no cursor kills to earn it)")
+
+
+func _test_cursor_kill_harvest() -> void:
+	var r := StageRun.new(_hero_cfg(), 0, 1)
 	var victim := _enemy_at(r, "normal", PI / 2.0, 0.01)
-	var expected := r.harvest.shards_for_kill(victim.xp, true)
 	var shards_before := r.harvest.shards
 	var gold_before := r.harvest.gold
+	var gold_floor := floorf(r.harvest.gold_chance())
 	r.step(0.01, victim.position)
 	t.check(victim.killed_by_cursor and r.harvest.kills == 1, "hero attack kills and is credited")
-	t.check(is_equal_approx(r.harvest.shards - shards_before, expected), "cursor kill pays the cursor bonus")
-	t.check(r.harvest.gold - gold_before == float(victim.xp) * float(r.cfg.gold.per_xp), "kills drop gold")
+	t.check(r.harvest.shards > shards_before and r.harvest.gold - gold_before >= gold_floor, "kills drop gold and shards from the segment budget")
+	t.check(is_equal_approx(r.harvest.gold_chance(), float(r.cfg.gold.kill_budget) / TEST_COUNTS[0]), "the gold chance follows the current segment's size")
 
 
-func _test_elite_chest_shards() -> void:
+func _test_segment_clear_bonus() -> void:
+	var r := StageRun.new(_single_stage([2, 2]), 0, 1)
+	var far := Vector2(99999, 99999)
+	while r.segment_time < 5.0:
+		r.step(0.1, far)
+	var gold_before := r.harvest.gold
+	_kill_all(r)
+	var paid := r.harvest.gold - gold_before
+	t.check(paid >= float(r.cfg.gold.segment_bonus), "clearing a segment pays its bonus")
+	gold_before = r.harvest.gold
+	r.step(0.1, far)
+	t.check(r.harvest.gold == gold_before, "the bonus is paid once per segment")
+
+
+func _test_locked_tower() -> void:
+	var cfg := _cfg(0)
+	cfg = cfg.merged({"slot": cfg.slot.merged({"towers": cfg.slot.towers.merged({"missile": cfg.slot.towers.missile.merged({"locked": true}, true)}, true)}, true)}, true)
+	var r := StageRun.new(cfg, 0, 1)
+	t.check(not "missile" in r.stage_towers() and "gun" in r.stage_towers(), "a locked tower is out of play (shows as X)")
+
+
+func _test_elite_bounty() -> void:
 	var r := StageRun.new(_cfg(0), 0, 1)
-	var elite := EnemyFactory.create("normal", r.cfg.enemies.normal, r.orbit, r.cfg.elite)
-	elite.t = 0.0
-	elite.position = r.orbit.point_at(0.0) * 0.4  # pulled deep inward before dying
+	var bounty: Dictionary = r.cfg.enemies.elite.bounty
+	var elite := EnemyFactory.create("elite", r.cfg.enemies.elite, r.orbit)
 	elite.hp = 0.0
 	r.swarm.add(elite)
-	r.step(0.01, Vector2(99999, 99999))
-	t.check(r.chests.chests.size() == 1, "killing an elite drops a chest")
-	var chest: Chest = r.chests.chests[0]
-	t.check(chest.position.length() > float(r.cfg.orbit.a), "chest lands outside the full orbit even from a shrunken enemy")
+	r.harvest.set_segment_size(1000000)  # kill drops practically never land, so the gain is the bounty
+	var gold_before := r.harvest.gold
 	var shards_before := r.harvest.shards
-	for i in 200:
-		r.step(0.1, chest.position)
-		if r.chests.chests.is_empty():
-			break
-	t.check(r.chests.chests.is_empty(), "hero attack breaks the chest")
-	var expected := float(r.cfg.chest.shards) * float(r.stage_info().reward_mult) * float(r.cfg.shards.gain_mult)
-	t.check(r.harvest.shards - shards_before >= expected, "chest pays shards while cards are off")
-	t.check(r.loadout.picks.is_empty(), "chest grants no cards while cards are off")
+	r.step(0.01, Vector2(99999, 99999))
+	t.check(r.harvest.gold - gold_before >= float(bounty.gold), "killing an elite pays its gold bounty")
+	var shards := float(bounty.shards) * float(r.stage_info().reward_mult) * float(r.cfg.shards.gain_mult)
+	t.check(r.harvest.shards - shards_before >= shards, "and its shard bounty")
 
 
-func _test_install() -> void:
-	var r := StageRun.new(_cfg(0), 0, 1)
-	var costs: Array = r.cfg.muzzle.install_costs
-	t.check(not r.loadout.tower_ready and r.install_cost() == int(costs[0]), "no tower yet; first install is offered")
-	t.check(not r.install_next() and r.loadout.build.muzzles.is_empty(), "install needs enough gold")
+## Real config whose slot reels show only `kind` (no jokers): every spin fills the grid and wins all 8 lines.
+func _only(kind: String) -> Dictionary:
+	var cfg := _single_stage([3, 3])
+	var towers: Dictionary = {}
+	for key in cfg.slot.towers:
+		towers[key] = cfg.slot.towers[key].merged({"weight": 1.0 if key == kind else 0.0}, true)
+	return cfg.merged({"slot": cfg.slot.merged({"towers": towers, "joker_weight": 0.0}, true)}, true)
+
+
+func _test_spin() -> void:
+	var r := StageRun.new(_only("laser"), 0, 1)
+	var cost := r.spin_cost()
+	r.harvest.gold = 0.0
+	t.check(not r.loadout.tower_ready and cost == int(r.cfg.slot.cost), "no tower yet; spins cost slot.cost")
+	t.check(not r.spin() and r.last_spin.is_empty(), "spinning needs enough gold")
 	r.harvest.gold = 1000.0
-	t.check(r.install_next() and r.loadout.tower_ready, "install builds the tower")
-	t.check(r.harvest.gold == 1000.0 - float(costs[0]), "install spends gold")
-	t.check(_events_of(r.take_events(), "flash").size() == 1, "install is announced")
-	for i in 10:
-		r.install_next()
-	t.check(r.loadout.build.muzzles.size() == int(r.cfg.muzzle.unlocked), "installs stop at the 성도 unlock count")
+	t.check(r.spin() and r.harvest.gold == 1000.0 - float(cost), "a spin spends gold")
+	t.check(r.last_spin.grid.size() == 9 and r.last_spin.wins.size() == 8, "the spin result is kept for the view")
+	t.check(r.loadout.build.muzzles.size() == 8 and r.loadout.tower_ready, "every winning line hands out a tower")
+	t.check(r.loadout.build.muzzles.all(func(m): return m.kind == "laser"), "towers are of the winning symbol")
+	t.check(_events_of(r.take_events(), "spin").size() == 1, "the spin is announced")
+	t.check(r.is_slot_locked() and not r.spin() and r.harvest.gold == 1000.0 - float(cost), "over the tower cap the slot locks")
+	var target := _enemy_at(r, "normal", PI / 2.0, 0.2)
+	target.speed = 0.0
+	target.orbit_scale = 0.3  # already worn down into laser range
+	target.traveled = 1000.0  # the leader: "first" targeting picks it over fresh spawns
+	r.step(0.1, Vector2(99999, 99999))
+	t.check(target.hp < target.max_hp * 0.2, "towers over the cap keep fighting")
+
+
+func _test_start_tower() -> void:
+	var r := StageRun.new(t.load_config(), 0, 1)
+	t.check(r.tower_count() == 1 and r.loadout.build.muzzles[0].kind == "gun" and r.loadout.tower_ready, "a stage starts with one gun tower")
+
+
+## Nudges are banked (start + one per segment clear); each spin allows at most one. A nudge re-judges the
+## whole grid like a fresh spin: every winning line pays again.
+func _test_nudge() -> void:
+	var r := StageRun.new(_only("gun"), 0, 1)
+	var slot: Dictionary = r.cfg.slot
+	t.check(int(slot.nudges_start) == 1 and r.nudge_bank == 1 and not r.can_nudge(), "a stage starts with one banked nudge; nothing to nudge before a spin")
+	r.nudge_bank = 2
+	r.harvest.gold = 1000.0
+	r.spin()
+	t.check(r.tower_count() == 8 and r.is_slot_locked(), "a full grid of guns pays all 8 lines (and locks the slot)")
+	t.check(r.nudges_usable() == 1 and r.can_nudge(), "after a spin one nudge is usable, even with the slot locked")
+	var top: Array = r.last_spin.grid.slice(0, 3)
+	t.check(r.nudge(0), "nudging a column")
+	t.check(r.last_spin.grid[3] == top[0] and r.last_spin.grid[1] == "gun", "the column moves down one cell; other columns stay")
+	t.check(r.tower_count() == 16 and r.last_spin.wins.size() == 8, "the nudged grid is judged like a new spin: all 8 lines pay again")
+	t.check(r.nudge_bank == 1 and r.nudges_usable() == 0 and not r.nudge(1), "a nudge spends one from the bank; one per spin")
+	t.check(r.nudge_bank == 1, "the rest stays banked")
+
+
+## A nudge is banked every time a segment ends, whether or not its enemies were all killed.
+func _test_nudge_bank() -> void:
+	var r := StageRun.new(_single_stage([2, 2, 2]), 0, 1)
+	var far := Vector2(99999, 99999)
+	var start := r.nudge_bank
+	var per := int(r.cfg.slot.nudges_per_segment)
+	_kill_all(r)
+	t.check(r.nudge_bank == start, "clearing the orbit banks nothing by itself")
+	while r.segment == 0:
+		r.step(0.1, far)
+	t.check(per > 0 and r.nudge_bank == start + per, "the next segment starting banks a nudge")
+	while r.segment == 1:
+		r.step(0.1, far)
+	t.check(r.swarm.size() > 0 and r.nudge_bank == start + 2 * per, "even with enemies still on the orbit")
+
+
+func _test_stage_towers() -> void:
+	var cfg := _only("laser")
+	cfg = cfg.merged({"stages": [cfg.stages[0].merged({"towers": ["gun", "missile"]}, true)]}, true)
+	var r := StageRun.new(cfg, 0, 1)
+	t.check(r.stage_towers() == ["gun", "missile"], "the stage lists the towers it hands out")
+	r.harvest.gold = float(r.spin_cost())
+	r.spin()
+	t.check(r.last_spin.grid.all(func(s): return s == "laser") and r.last_spin.wins.is_empty() and r.tower_count() == 0, "towers outside the stage still show on the reels but never win")
+	var all := StageRun.new(_only("gun"), 0, 1)
+	t.check(all.stage_towers() == all.cfg.slot.towers.keys(), "without a stage list every tower is in play")
+
+
+func _test_fusion() -> void:
+	var r := StageRun.new(_cfg(0), 0, 1)
+	r._grant_towers(["gun", "gun", "missile"])
+	var ids: Array = r.loadout.build.muzzles.map(func(m): return int(m.id))
+	t.check(ids.size() == 3 and ids[0] != ids[1] and ids[1] != ids[2] and ids[0] != ids[2], "every granted tower gets its own id")
+	r.towers.damage_by_tower[ids[0]] = 120.0
+	r.towers.kills_by_tower[ids[0]] = 9
+	t.check(r.tower_stats().map(func(st): return st.damage) == [120.0, 0.0, 0.0] and r.tower_stats()[0].kills == 9, "tower_stats lists each tower's damage and kills in tower order")
+	t.check(r.is_slot_locked(), "over the tower cap the slot is locked")
+	t.check(not r.fuse(1, 1), "a tower cannot fuse into itself")
+	t.check(r.fuse(1, 0), "fusing two towers")
+	t.check(r.tower_count() == 2 and int(r.loadout.build.muzzles[0].level) == 2, "fusion removes the material and levels up the target")
+	t.check(int(r.loadout.build.muzzles[0].id) == ids[0] and r.tower_stats()[0].damage == 120.0, "the fused tower keeps its id and its tally")
+	t.check(not r.is_slot_locked(), "fusion back under the cap unlocks the slot")
+	var fusion: Dictionary = r.cfg.slot.fusion
+	while int(r.loadout.build.muzzles[0].level) < int(fusion.tech_level):
+		r._grant_towers(["gun"])
+		r.fuse(r.tower_count() - 1, 0)
+	t.check(r.needs_tech(0) and not r.needs_tech(1), "the tower that reached the tech level waits for a tech")
+	t.check(not r.choose_tech(0, "minigun"), "an unknown tech is refused")
+	t.check(not r.choose_tech(1, "buckshot"), "only a tower waiting for a tech can pick one")
+	t.check(r.choose_tech(0, "buckshot") and r.loadout.build.muzzles[0].tech == "buckshot", "picking buckshot")
+	t.check(not r.needs_tech(0), "the tech is set")
+
+
+func _test_mine_income() -> void:
+	var r := StageRun.new(_only("mine"), 0, 1)
+	r.harvest.gold = float(r.spin_cost())
+	r.spin()
+	var before := r.harvest.gold
+	r.step(1.0, Vector2(99999, 99999))
+	var expected := 8.0 * float(r.cfg.slot.towers.mine.gold_per_sec)
+	t.check(is_equal_approx(r.harvest.gold - before, expected), "mines pay gold every second (%.2f, expected %.2f)" % [r.harvest.gold - before, expected])
 
 
 func _test_stage_clear() -> void:
@@ -166,19 +338,109 @@ func _test_stage_clear() -> void:
 	r.step(0.01, far)
 	var ended := _events_of(r.take_events(), "ended")
 	t.check(r.result == "win" and ended.size() == 1 and ended[0].summary.cleared, "killing the last enemy clears the stage")
+	t.check(ended[0].summary.reason == "clear", "clear is reported as the end reason")
 	t.check(r.harvest.shards - shards_before >= float(r.stage_info().clear_bonus), "clear pays the stage bonus")
 	var time_after := r.run_time
 	r.step(30.0, far)
 	t.check(r.run_time == time_after, "step is a no-op after the run ends")
 
 
+func _test_tracks() -> void:
+	var far := Vector2(99999, 99999)
+	var tracks := {"in": 0.5, "out": 0.9}
+	var spawners := {"a": {"track": "in", "angle": 0}, "b": {"track": "out", "angle": 90}}
+	var r := StageRun.new(_spawner_stage(tracks, spawners, [{"spawns": {"a": 2}}, {"spawns": {"b": 2}}]), 0, 1)
+	r.step(0.05, far)
+	t.check(r.swarm.size() >= 1 and is_equal_approx(r.swarm.enemy_at(0).track, 0.5), "enemies ride their spawner's track")
+	while r.segment == 0:
+		r.step(0.1, far)
+	r.step(0.05, far)
+	var late := r.swarm.enemy_at(r.swarm.size() - 1)
+	t.check(is_equal_approx(late.track, 0.9) and is_equal_approx(r.swarm.enemy_at(0).track, 0.5), "each spawner has its own track; earlier enemies keep theirs")
+	t.check(absf(late.t - PI / 2.0) < 0.2 and late.position.y > 0.0, "enemies start at their spawner's angle")
+	var both := StageRun.new(_spawner_stage(tracks, spawners, [{"spawns": {"a": 3, "b": 3}}, {"spawns": {"a": 1}}]), 0, 1)
+	t.check(both.active_tracks() == [0.5, 0.9], "a segment's spawners make its active tracks")
+	for i in 100:
+		both.step(0.1, far)
+		if both.segment > 0:
+			break
+	var scales := {}
+	for i in both.swarm.size():
+		scales[both.swarm.enemy_at(i).track] = int(scales.get(both.swarm.enemy_at(i).track, 0)) + 1
+	t.check(scales.size() == 2 and scales.values().all(func(n): return n == 3), "spawners of one segment spawn together on their own tracks")
+	var preview := StageRun.new(_spawner_stage(tracks, spawners, [{"spawns": {"a": 1}}, {"spawns": {"a": 2, "b": 3}}]), 0, 1)
+	t.check(preview.next_segment_preview() == {"normal": 5}, "the preview sums the next segment's spawners")
+	var lone := spawners.merged({"c": {"track": "in", "angle": 0, "group": [1, 1]}}, true)
+	var steady := StageRun.new(_spawner_stage(tracks, lone, [{"spawns": {"a": 6, "c": 4}, "group": [3, 3]}]), 0, 1)
+	var sizes := {}
+	for entry in steady._spawn_queue:
+		var key := "%s%d" % [entry.spawner, int(entry.group)]
+		sizes[key] = int(sizes.get(key, 0)) + 1
+	t.check(sizes == {"a0": 3, "a1": 3, "c0": 1, "c1": 1, "c2": 1, "c3": 1}, "a spawner's own group size overrides the segment's (got %s)" % sizes)
+
+
+func _test_skip() -> void:
+	var far := Vector2(99999, 99999)
+	var r := StageRun.new(_single_stage([2, 2]), 0, 1)
+	t.check(not r.can_skip() and not r.skip(), "no skip while the segment still has spawns")
+	while r.segment_time < 5.0:
+		r.step(0.1, far)
+	t.check(not r.swarm.is_empty() and not r.can_skip(), "no skip while enemies are on the orbit")
+	_kill_all(r)
+	t.check(r.can_skip() and r.skip(), "skip once the segment has spawned everything and the orbit is empty")
+	t.check(r.segment == 1 and r.segment_time == 0.0, "skip starts the next segment at once")
+	while r.segment_time < 5.0:
+		r.step(0.1, far)
+	_kill_all(r)
+	t.check(r.skip() and r.result == "win" and r.end_reason == "clear", "skipping the last segment clears the stage")
+	t.check(not r.can_skip(), "no skip after the stage ends")
+
+
+## Kills every enemy on the orbit and lets the run collect them.
+func _kill_all(r: StageRun) -> void:
+	for i in r.swarm.size():
+		r.swarm.enemy_at(i).take_damage(1e9)
+	r.step(0.001, Vector2(99999, 99999))
+
+
 func _test_overflow() -> void:
-	var r := StageRun.new(_single_stage([5], [], {"orbit_cap": 3}), 0, 1)
+	var r := StageRun.new(_single_stage([5], {"orbit_cap": 3}), 0, 1)
 	for i in 100:
 		r.step(0.1, Vector2(99999, 99999))
 		if r.is_over():
 			break
 	t.check(r.result == "lose" and r.summary().segment == 1 and not r.summary().cleared, "orbit overflow loses the stage")
+	t.check(r.summary().reason == "overflow", "overflow is reported as the end reason")
+
+
+func _test_sweep_timeout() -> void:
+	var r := StageRun.new(_single_stage([2, 1]), 0, 1)
+	var far := Vector2(99999, 99999)
+	r.step(0.1, far)
+	t.check(r.sweep_time_left() == INF, "no time limit while segments remain")
+	while r.segment == 0:
+		r.step(0.1, far)
+	r.step(0.1, far)  # the last segment's single enemy has spawned
+	var limit := float(r.cfg.final_sweep_seconds)
+	t.check(limit == 60.0 and r.sweep_time_left() <= limit and r.sweep_time_left() > limit - 1.0, "the limit starts once the last segment has spawned everything")
+	var started := r.run_time
+	while not r.is_over() and r.run_time < started + 120.0:
+		r.step(0.1, far)
+	t.check(r.result == "lose" and r.summary().reason == "timeout", "enemies left when the limit runs out lose the stage")
+	t.check(absf(r.run_time - started - limit) < 0.5, "the limit is final_sweep_seconds after the last spawn (%.1fs)" % (r.run_time - started))
+
+
+## Forfeiting ends the run as a loss, with the shards gathered so far (banked like any loss).
+func _test_forfeit() -> void:
+	var r := StageRun.new(_single_stage([5]), 0, 1)
+	r.step(0.1, Vector2(99999, 99999))
+	r.take_events()
+	r.harvest.shards = 12.0
+	r.forfeit()
+	t.check(r.result == "lose" and r.summary().reason == "forfeit" and r.summary().shards == 12.0, "forfeiting loses the stage, keeping the shards gathered")
+	t.check(r.take_events().filter(func(e): return e.type == "ended").size() == 1, "forfeiting reports the end like any other")
+	r.forfeit()
+	t.check(r.take_events().is_empty(), "forfeiting an ended run does nothing")
 
 
 func _test_determinism() -> void:

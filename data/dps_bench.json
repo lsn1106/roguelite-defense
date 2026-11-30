@@ -1,0 +1,22 @@
+{
+  "seconds": 30,
+  "sweep_marks": [90],
+  "stage_orbit_caps": [1000],
+  "stage_checks": [
+    { "slots": 2, "win": [["gun:sniper", "missile:cluster"], ["gun:buckshot@elite>big", "missile:tractor"], ["missile:cluster", "slower:sticky:3", "gun:sniper:3"]] }
+  ],
+  "combos": [
+    ["gun:buckshot", "missile:cluster"],
+    ["gun:sniper", "missile:cluster"],
+    ["gun:buckshot@elite>big", "missile:tractor"],
+    ["gun:sniper", "missile:tractor"],
+    ["missile:cluster", "slower:sticky"],
+    ["gun:buckshot", "slower:sticky"]
+  ],
+  "scenarios": [
+    { "id": "scattered", "name": "흩어짐", "desc": "130마리를 궤도 띠(0.45~1.0) 전체에 서로 간격이 최대가 되게 · 멈춰 있음",
+      "rows": [{ "shape": "spread", "count": 130, "tracks": [0.45, 1.0] }] },
+    { "id": "packed", "name": "밀집", "desc": "같은 130마리를 26마리씩 원형 덩어리 5개로, 궤도 0.75에 72°마다 · 멈춰 있음",
+      "rows": [{ "shape": "blobs", "count": 130, "blobs": 5, "track": 0.75 }] }
+  ]
+}

@@ -22,8 +22,6 @@ func run(runner: SceneTree) -> void:
 	_test_ability_penalties()
 	_test_card_pool()
 	_test_tower_from_meta()
-	_test_auto_muzzle_and_grants()
-	_test_elites()
 
 
 func _test_orbit_coverage() -> void:
@@ -50,9 +48,7 @@ func _test_config_coverage_targets() -> void:
 	var orbit := Orbit.new(float(cfg.orbit.a), float(cfg.orbit.b))
 	var reach := float(cfg.towers.gun.range)
 	t.check(orbit.coverage_ratio(reach) == 0.0, "base gun cannot reach full-hp enemies anywhere on the orbit")
-	var inner := Orbit.new(float(cfg.orbit.a) * float(cfg.orbit.min_scale), float(cfg.orbit.b) * float(cfg.orbit.min_scale))
-	var worn := inner.coverage_ratio(reach)
-	t.check(worn >= 0.5 and worn < 1.0, "nearly dead enemies are mostly in reach (got %.3f)" % worn)
+	t.check(float(cfg.orbit.pull_floor) > 0.0 and float(cfg.orbit.pull_floor) < 1.0, "pulls stop at a floor inside the orbit")
 	var max_radius := float(cfg.hero.radius) + float(cfg.upgrades.hero_radius.add) * int(cfg.upgrades.hero_radius.max_picks)
 	var hero_share := 2.0 * max_radius / orbit.perimeter()
 	t.check(hero_share <= 0.15, "max hero radius covers only a small part of the orbit (got %.3f)" % hero_share)
@@ -61,27 +57,97 @@ func _test_config_coverage_targets() -> void:
 func _test_wave_plan() -> void:
 	var cfg: Dictionary = t.load_config()
 	var stage: Dictionary = cfg.stages[0]
-	t.check(stage.enemies == ["normal", "fast", "big"], "first stage uses only normal, fast and big")
+	t.check(stage.enemies == ["normal", "big", "elite"], "first stage mixes big enemies and elites into the basic ones")
+	var mixed := WavePlanner.stage_enemies(cfg.enemies, stage)
+	t.check(int(mixed.big.unlock) == 5 and is_equal_approx(float(mixed.big.weight), 0.13) and float(cfg.enemies.big.weight) != 0.13, "big enemies unlock in segment 6; the stage's enemy_mix overrides their weight")
+	var mix_plan := WavePlanner.plan(mixed, stage.segments, 3)
+	var bigs := 0
+	var late := 0
+	for i in mix_plan.size():
+		var counts := WavePlanner.merged(mix_plan[i])
+		if i < 5:
+			t.check(not counts.has("big"), "no big enemies before segment 6 (segment %d)" % (i + 1))
+			continue
+		bigs += int(counts.get("big", 0))
+		for type in counts:
+			late += int(counts[type])
+	t.check(bigs > 0 and float(bigs) / late > 0.02 and float(bigs) / late < 0.045, "big enemies are ~3%% of segments 6-10 (got %.3f)" % (float(bigs) / late))
+	var elites: Array = mix_plan.map(func(seg): return int(WavePlanner.merged(seg).get("elite", 0)))
+	t.check(elites == [0, 0, 0, 0, 0, 1, 0, 0, 1, 1], "one elite each in segments 6, 9 and 10 (got %s)" % [elites])
+	t.check(stage.towers == ["gun", "missile", "slower"], "first stage hands out the gun, the missile and the slower")
+	var segments: Array = stage.segments
+	_check_stage_time(cfg, segments)
+	var first_track := _segment_track(stage, 0)
+	var first := Orbit.new(float(cfg.orbit.a) * first_track, float(cfg.orbit.b) * first_track)
+	var gun_cover := first.coverage_ratio(float(cfg.slot.towers.gun.range))
+	t.check(gun_cover >= 0.65 and gun_cover <= 0.75, "the first segments' short track is ~70%% inside the gun's range (got %.2f)" % gun_cover)
+	t.check(_segment_track(stage, segments.size() - 1) > first_track, "later segments use a wider track")
+	for i in segments.size():
+		var spawners: Array = segments[i].spawns.keys()
+		t.check(spawners == (["outer_e", "inner_e"] if i >= 6 else ["inner_e"] if i < 3 else ["outer_e"]) + ["core_e"], "segment %d spawns from %s" % [i + 1, spawners])
+	t.check(is_equal_approx(float(stage.tracks.core), float(stage.tracks.inner) / 2.0), "the core track is half the inner one")
+	t.check(stage.spawners.core_e.track == "core" and stage.spawners.core_e.enemies == ["normal"] and stage.spawners.core_e.group.map(func(n): return int(n)) == [1, 1], "the core spawner sends basic enemies one at a time")
+	var core_counts: Array = segments.map(func(s): return int(s.spawns.core_e))
+	t.check(core_counts.all(func(n): return n == core_counts[0] and n > 0 and n <= 60), "the core spawner sends a few, the same every segment from the first (got %s)" % [core_counts])
+	var core_plan := WavePlanner.plan(mixed, segments, 3, stage.spawners)
+	t.check(core_plan.all(func(seg): return seg.core_e.keys() == ["normal"]), "the core track gets only basic enemies, even once big ones unlock")
 	var enemies := WavePlanner.stage_enemies(cfg.enemies, stage)
 	t.check(enemies.keys() == stage.enemies, "stage_enemies keeps only the stage's types")
-	var a := WavePlanner.plan(enemies, stage.counts, 42)
-	t.check(a == WavePlanner.plan(enemies, stage.counts, 42), "same seed -> same plan")
-	t.check(a.size() == stage.counts.size(), "plan has one entry per stage segment")
-	t.check(stage.elites.size() == stage.counts.size(), "stage elites cover every segment")
+	var spawns: Array = segments.map(func(s): return s.spawns)
+	var a := WavePlanner.plan(enemies, segments, 42)
+	t.check(a == WavePlanner.plan(enemies, segments, 42), "same seed -> same plan")
+	t.check(a.size() == segments.size(), "plan has one entry per stage segment")
 	for i in a.size():
-		var total := 0
-		for type in a[i]:
-			total += int(a[i][type])
-			t.check(type in stage.enemies, "%s belongs to the stage" % type)
-			t.check(int(cfg.enemies[type].unlock) <= i, "%s must not appear before unlock" % type)
-		t.check(total == int(stage.counts[i]), "segment %d spawns its count" % i)
-	for type in enemies:
+		t.check(a[i].keys() == spawns[i].keys(), "segment %d plans every spawner it uses" % i)
+		for spawner in a[i]:
+			var total := 0
+			for type in a[i][spawner]:
+				total += int(a[i][spawner][type])
+				t.check(type in stage.enemies, "%s belongs to the stage" % type)
+				t.check(int(enemies[type].get("unlock", 0)) <= i, "%s must not appear before unlock" % type)
+			t.check(total == int(spawns[i][spawner]), "segment %d spawner %s spawns its count" % [i, spawner])
+	for type in enemies.keys().filter(func(k): return float(enemies[k].get("weight", 0.0)) > 0.0):
 		var unlock := int(enemies[type].unlock)
 		if unlock < a.size():
-			t.check(a[unlock].has(type), "%s guaranteed on its unlock segment" % type)
+			t.check(WavePlanner.merged(a[unlock]).has(type), "%s guaranteed on its unlock segment" % type)
+	var two := WavePlanner.plan({"normal": cfg.enemies.normal}, [{"spawns": {"x": 2, "y": 3}}], 1)
+	t.check(WavePlanner.merged(two[0]) == {"normal": 5}, "merged sums a segment's spawners")
+	var types := {"normal": {"unlock": 0, "weight": 1}, "elite": {}}
+	var fixed := WavePlanner.plan(types, [{"spawns": {"x": 5, "y": 2}, "fixed": {"elite": 2}}, {"spawns": {"x": 50}}], 1)
+	t.check(fixed[0].x == {"elite": 2, "normal": 3} and fixed[0].y == {"normal": 2}, "a segment's fixed enemies are part of its first spawner's count")
+	t.check(fixed[1].x == {"normal": 50}, "types without a weight appear only where fixed")
+	var picky := WavePlanner.plan({"normal": {"unlock": 0, "weight": 1}, "big": {"unlock": 0, "weight": 1}}, [{"spawns": {"x": 40, "y": 40}}], 1, {"y": {"enemies": ["normal"]}})
+	t.check(picky[0].y == {"normal": 40} and picky[0].x.has("big"), "a spawner that lists its enemies sends only those")
 	for s in cfg.stages:
-		for key in ["name", "enemies", "counts", "elites", "hp_mult", "reward_mult", "clear_bonus"]:
+		for key in ["name", "enemies", "tracks", "spawners", "segments", "hp_mult", "reward_mult", "clear_bonus"]:
 			t.check(s.has(key), "stage %s has %s" % [s.get("name", "?"), key])
+		for id in s.spawners:
+			t.check(s.tracks.has(s.spawners[id].track), "stage %s spawner %s rides a defined track" % [s.name, id])
+		for segment in s.segments:
+			t.check(segment.spawns.keys().all(func(id): return s.spawners.has(id)), "stage %s segments spawn from defined spawners" % s.name)
+
+
+## Stage time is the balancing backbone: ~20 min = 10 segments of 2 min, everything spawned by ~19.5 min,
+## then a 3 min clear limit; spawns grow from tens to thousands per minute.
+func _check_stage_time(cfg: Dictionary, segments: Array) -> void:
+	var seconds := float(cfg.segment_seconds)
+	t.check(segments.size() == 10 and seconds == 120.0, "10 segments of 2 minutes")
+	var last_spawn := seconds * (segments.size() - 1) + seconds * float(cfg.spawn_window_ratio)
+	t.check(last_spawn <= 20.0 * 60.0, "everything spawned by ~19.5 min (got %.1f min)" % (last_spawn / 60.0))
+	t.check(float(cfg.final_sweep_seconds) == 90.0, "90 s to clear after the last spawn")
+	t.check(absf(last_spawn + float(cfg.final_sweep_seconds) - 20.5 * 60.0) <= 30.0, "a full stage takes ~20 min")
+	var per_minute := segments.map(func(s): return float(s.spawns.values().reduce(func(a, n): return a + int(n), 0)) / (seconds / 60.0))
+	t.check(per_minute[0] >= 10.0 and per_minute[0] < 100.0, "the first segment spawns tens per minute (got %.0f)" % per_minute[0])
+	t.check(per_minute[-1] >= 1000.0 and per_minute[-1] < 10000.0, "the last segment spawns thousands per minute (got %.0f)" % per_minute[-1])
+	t.check(range(1, per_minute.size()).all(func(i): return per_minute[i] > per_minute[i - 1]), "spawns grow every segment")
+	t.check(range(1, segments.size()).all(func(i): return int(segments[i].group[1]) >= int(segments[i - 1].group[1])), "spawn groups never shrink")
+
+
+## Track scale of the first spawner a segment uses.
+func _segment_track(stage: Dictionary, index: int) -> float:
+	var spawner: String = stage.segments[index].spawns.keys()[0]
+	return float(stage.tracks[stage.spawners[spawner].track])
+
 
 func _test_spawn_schedule() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -93,6 +159,28 @@ func _test_spawn_schedule() -> void:
 	for i in range(1, schedule.size()):
 		is_sorted = is_sorted and schedule[i].time >= schedule[i - 1].time
 	t.check(is_sorted, "schedule is time-ordered")
+	var grouped := WavePlanner.spawn_schedule({"normal": 7}, 9.0, rng, 3, 0.2)
+	var times := grouped.map(func(e): return snappedf(e.time, 0.001))
+	t.check(times == [0.0, 0.2, 0.4, 3.0, 3.2, 3.4, 6.0], "groups of 3, 0.2s apart inside a group, groups spread over the window (got %s)" % [times])
+	var single := WavePlanner.spawn_schedule({"normal": 4}, 8.0, rng, 1, 0.2)
+	var ranged := WavePlanner.spawn_schedule({"normal": 15}, 9.0, rng, 4, 0.2, 7)
+	var sizes := {}
+	for entry in ranged:
+		sizes[entry.group] = int(sizes.get(entry.group, 0)) + 1
+	var groups: Array = sizes.keys()
+	var full_ok := groups.slice(0, groups.size() - 1).all(func(g): return sizes[g] >= 4 and sizes[g] <= 7)
+	t.check(ranged.size() == 15 and full_ok and sizes[groups.back()] <= 7, "ranged groups hold 4..7 enemies (last one may be smaller): %s" % [sizes.values()])
+	var in_group_gap := true
+	for i in range(1, ranged.size()):
+		if ranged[i].group == ranged[i - 1].group:
+			in_group_gap = in_group_gap and is_equal_approx(ranged[i].time - ranged[i - 1].time, 0.2)
+	t.check(in_group_gap, "members of a ranged group spawn 0.2s apart")
+	var rng_a := RandomNumberGenerator.new()
+	var rng_b := RandomNumberGenerator.new()
+	rng_a.seed = 5
+	rng_b.seed = 5
+	t.check(WavePlanner.spawn_schedule({"normal": 15}, 9.0, rng_a, 4, 0.2, 7) == WavePlanner.spawn_schedule({"normal": 15}, 9.0, rng_b, 4, 0.2, 7), "ranged groups are seeded")
+	t.check(single.map(func(e): return e.time) == [0.0, 2.0, 4.0, 6.0], "group size 1 = evenly spaced singles")
 
 
 func _test_xp() -> void:
@@ -111,11 +199,11 @@ func _test_xp() -> void:
 
 
 func _test_targeting_cycle() -> void:
-	t.check(Targeting.MODES.size() == 6, "six targeting modes")
+	t.check(Targeting.MODES.size() == 7 and Targeting.label("random") == "무작위", "seven targeting modes, random among them")
 	t.check(Targeting.next("first") == "last", "next advances in order")
 	t.check(Targeting.next(Targeting.MODES.back()) == Targeting.MODES[0], "next wraps around")
 	t.check(Targeting.previous(Targeting.MODES[0]) == Targeting.MODES.back(), "previous wraps around")
-	t.check(Targeting.is_valid("closest") and not Targeting.is_valid("random"), "is_valid checks mode names")
+	t.check(Targeting.is_valid("closest") and not Targeting.is_valid("bogus"), "is_valid checks mode names")
 	t.check(Targeting.label("weakest") == "최저 체력", "modes have Korean labels")
 
 
@@ -139,9 +227,9 @@ func _test_tower_build_muzzles() -> void:
 	var retargeted := TowerBuild.with_targeting(three, 1, "weakest")
 	t.check(retargeted.muzzles[1].targeting == "weakest", "targeting is per muzzle")
 	t.check(retargeted.muzzles[0].targeting == "first" and three.muzzles[1].targeting == "first", "other muzzles and input untouched")
-	t.check(build.muzzles[0].prefer == TowerBuild.ANY_TYPE, "muzzle starts preferring any enemy type")
-	var preferring := TowerBuild.with_prefer(three, 2, "regen")
-	t.check(preferring.muzzles[2].prefer == "regen" and three.muzzles[2].prefer == TowerBuild.ANY_TYPE, "prefer is per muzzle and immutable")
+	t.check(build.muzzles[0].prefer == [], "muzzle starts preferring any enemy type")
+	var preferring := TowerBuild.with_prefer(three, 2, ["regen"])
+	t.check(preferring.muzzles[2].prefer == ["regen"] and three.muzzles[2].prefer == [], "prefer is per muzzle and immutable")
 
 
 func _test_tower_build_abilities() -> void:
@@ -267,31 +355,3 @@ func _test_tower_from_meta() -> void:
 	var ids_locked := CardPool.eligible(CardPool.new_run(_with_tower(cfg)), locked_cfg).map(func(card): return CardPool.id(card))
 	t.check(not ("ability:laser" in ids_locked), "locked abilities are never dealt")
 
-func _test_auto_muzzle_and_grants() -> void:
-	var cfg: Dictionary = _with_tower(t.load_config())
-	var run := CardPool.new_run(cfg)
-	run = run.merged({"build": TowerBuild.with_muzzle(TowerBuild.with_ability(run.build, 0, "slow", cfg.muzzle), cfg.muzzle)}, true)
-	t.check(CardPool.auto_muzzle(run.build, "poison", cfg) == 1, "auto muzzle prefers the one with fewest abilities")
-	t.check(CardPool.auto_muzzle(run.build, "slow", cfg) == 1, "auto muzzle skips muzzles that already have it")
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 9
-	var granted := CardPool.grant_random(run, cfg, 4, rng)
-	t.check(granted.cards.size() == 4, "grant gives the requested number of cards")
-	var total_picks := 0
-	for id in granted.run.picks:
-		total_picks += granted.run.picks[id]
-	t.check(total_picks == 4, "every granted card is applied")
-	var counts := {}
-	for i in 200:
-		var n := CardPool.roll_reward_count([50, 25, 13, 8, 4], rng)
-		counts[n] = counts.get(n, 0) + 1
-	t.check(counts.keys().all(func(n): return n >= 1 and n <= 5), "reward count within 1..5")
-	t.check(counts.get(1, 0) > counts.get(5, 0), "reward weights favor fewer cards")
-
-
-func _test_elites() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 2
-	var schedule := WavePlanner.spawn_schedule({"normal": 5}, 10.0, rng, 2)
-	t.check(schedule.filter(func(e): return e.elite).size() == 2, "spawn schedule marks elite entries")
-	t.check(WavePlanner.spawn_schedule({"normal": 1}, 10.0, rng, 3).filter(func(e): return e.elite).size() == 1, "elites capped by enemy count")

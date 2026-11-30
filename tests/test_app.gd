@@ -20,15 +20,15 @@ func run(runner: SceneTree) -> void:
 	await t.process_frame
 	t.check(app.meta.shards == 1000 and not app.tree.is_empty(), "app loads the save and the tree")
 	t.check(app.game == null and app.is_meta_screen_visible(), "app starts on the 성도 screen")
-	var price := MetaTree.cost(MetaTree.node(app.tree, "hero_power"), 0)
-	app.buy("hero_power")
-	t.check(MetaState.level(app.meta, "hero_power") == 1 and SaveStore.load_meta(SAVE_PATH).levels.has("hero_power"), "buying is saved")
+	var price := MetaTree.cost(MetaTree.node(app.tree, "start_gold"), 0)
+	app.buy("start_gold")
+	t.check(MetaState.level(app.meta, "start_gold") == 1 and SaveStore.load_meta(SAVE_PATH).levels.has("start_gold"), "buying is saved")
 	app.buy("no_such_node")
 	t.check(app.meta.levels.size() == 1, "invalid purchase is ignored")
 	app.launch(0)
 	await t.process_frame
 	t.check(app.game != null and app.game.is_meta_run and not app.is_meta_screen_visible(), "launch starts a meta run")
-	t.check(app.game.stage_run.cfg.hero.damage > float(Config.data.hero.damage), "purchased nodes apply to the run")
+	t.check(int(app.game.stage_run.cfg.gold.start) > int(Config.data.gold.start), "purchased nodes apply to the run")
 	t.check(app.game.stage_index == 0, "launch plays the requested stage")
 	app.launch(2)
 	t.check(app.game.stage_index == 0, "a second launch while running is ignored")
@@ -44,8 +44,41 @@ func run(runner: SceneTree) -> void:
 	app.launch(1)
 	await t.process_frame
 	t.check(app.game == null, "locked stage cannot be launched")
+	await _test_reset(app)
+	await _test_forfeit(app)
+	app.add_debug_shards()
+	t.check(int(app.meta.shards) == 100 and int(SaveStore.load_meta(SAVE_PATH).shards) == 100, "the debug button adds 100 shards, saved")
 	app.queue_free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+
+
+## Reset asks for a second press, then wipes progress to a fresh save (testing from scratch).
+func _test_reset(app: Node) -> void:
+	app.request_reset()
+	t.check(app.meta.runs == 1, "first reset press only asks for confirmation")
+	app.request_reset()
+	t.check(app.meta == MetaState.initial(), "second press resets progress")
+	var saved := SaveStore.load_meta(SAVE_PATH)
+	t.check(int(saved.shards) == 0 and int(saved.runs) == 0 and saved.levels.is_empty() and saved.stage_clears.is_empty(), "reset is saved")
+	app.request_reset()
+	await t.create_timer(app.RESET_CONFIRM_SECONDS + 0.1).timeout
+	app.meta = app.meta.merged({"runs": 5}, true)
+	app.request_reset()
+	t.check(app.meta.runs == 5, "confirmation expires after a few seconds")
+
+
+## Forfeit asks for a second press, then ends the run (its harvest banked) and returns to the 성도.
+func _test_forfeit(app: Node) -> void:
+	app.meta = MetaState.initial()
+	app.launch(0)
+	await t.process_frame
+	app.game.stage_run.harvest.shards = 20.0
+	app.game.request_forfeit()
+	t.check(app.game != null and not app.game.stage_run.is_over(), "first forfeit press only asks for confirmation")
+	app.game.request_forfeit()
+	t.check(app.game == null and app.is_meta_screen_visible(), "second press forfeits back to the 성도")
+	t.check(int(app.meta.runs) == 1 and int(app.meta.shards) == 20, "a forfeited run is banked like a loss")
+	app.meta = MetaState.initial()
 
 
 ## Sends a real key press through the input pipeline (both the game and the 성도 screen listen for Enter).

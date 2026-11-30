@@ -62,7 +62,6 @@ void Enemy::_bind_methods() {
 	BIND_PROPERTY(COLOR, color);
 	BIND_PROPERTY(BOOL, has_regen);
 	BIND_PROPERTY(INT, xp);
-	BIND_PROPERTY(BOOL, is_elite);
 	BIND_PROPERTY(BOOL, killed_by_cursor);
 	BIND_PROPERTY(FLOAT, t);
 	BIND_PROPERTY(FLOAT, traveled);
@@ -70,6 +69,7 @@ void Enemy::_bind_methods() {
 	BIND_PROPERTY(FLOAT, heal_charge);
 	BIND_PROPERTY(VECTOR2, position);
 	BIND_PROPERTY(VECTOR2, velocity);
+	BIND_PROPERTY(FLOAT, track);
 	BIND_PROPERTY(FLOAT, orbit_scale);
 	BIND_PROPERTY(FLOAT, lane);
 	BIND_PROPERTY(FLOAT, wobble_phase);

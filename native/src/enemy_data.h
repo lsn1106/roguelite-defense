@@ -16,9 +16,8 @@ namespace godot {
 struct MotionParams {
 	double orbit_a = 0.0;
 	double orbit_b = 0.0;
-	bool is_shaped = false; // false = plain orbit: no shrink, no jitter
-	double min_scale = 1.0;
-	double shrink_speed = 0.0;
+	bool is_shaped = false; // false = plain orbit: no pull recovery, no jitter
+	double return_speed = 0.0; // orbit scale per second a pulled enemy drifts back out
 	double wobble = 0.0;
 	double wobble_speed = 0.0;
 	double regen_cooldown = INFINITY;
@@ -36,7 +35,6 @@ struct EnemyData {
 	Color color;
 	bool has_regen = false;
 	int64_t xp = 0;
-	bool is_elite = false;
 	bool killed_by_cursor = false; // set when the hero's attack lands the killing blow
 	double t = 0.0;
 	double traveled = 0.0;
@@ -44,7 +42,8 @@ struct EnemyData {
 	double heal_charge = 0.0; // 0..1 progress toward the next heal pulse; stays 0 for non-regen enemies
 	Vector2 position;
 	Vector2 velocity; // from the last step; used by leading shots
-	double orbit_scale = 1.0; // radial scale of the orbit; shrinks toward the center as hp drops
+	double track = 1.0; // size of the orbit this enemy rides, relative to the base orbit (set at spawn)
+	double orbit_scale = 1.0; // radial scale of the orbit; below 1 while pulled inward (drifts back)
 	double lane = 0.0; // fixed radial offset (px) so enemies do not ride one exact line
 	double wobble_phase = 0.0;
 	double age = 0.0;

@@ -76,43 +76,6 @@ static func apply(run: Dictionary, card: Dictionary, cfg: Dictionary, muzzle_ind
 	return run.merged({"build": upgraded, "picks": picks}, true)
 
 
-## Eligible muzzle with the fewest abilities (lowest index on ties), or -1.
-static func auto_muzzle(build: Dictionary, ability: String, cfg: Dictionary) -> int:
-	var best := -1
-	for i in TowerBuild.eligible_muzzles(build, ability, cfg.muzzle):
-		if best < 0 or build.muzzles[i].abilities.size() < build.muzzles[best].abilities.size():
-			best = i
-	return best
-
-
-## Applies `count` random eligible cards without asking. Returns {run, cards}.
-static func grant_random(run: Dictionary, cfg: Dictionary, count: int, rng: RandomNumberGenerator) -> Dictionary:
-	var current := run
-	var cards: Array[Dictionary] = []
-	for i in count:
-		var options := eligible(current, cfg)
-		if options.is_empty():
-			break
-		var card: Dictionary = options[rng.randi_range(0, options.size() - 1)]
-		var muzzle := auto_muzzle(current.build, card.key, cfg) if card.kind == "ability" else -1
-		current = apply(current, card, cfg, muzzle)
-		cards.append(card)
-	return {"run": current, "cards": cards}
-
-
-## Weighted pick of a chest's card count: weights[i] is the weight of i + 1 cards.
-static func roll_reward_count(weights: Array, rng: RandomNumberGenerator) -> int:
-	var total := 0.0
-	for weight in weights:
-		total += float(weight)
-	var roll := rng.randf() * total
-	for i in weights.size():
-		roll -= float(weights[i])
-		if roll <= 0.0:
-			return i + 1
-	return weights.size()
-
-
 static func _is_eligible(run: Dictionary, card: Dictionary, cfg: Dictionary) -> bool:
 	if remaining(run, card, cfg) <= 0:
 		return false

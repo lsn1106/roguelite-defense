@@ -1,12 +1,11 @@
 extends MultiMeshInstance2D
 ## Draws every enemy in one MultiMesh draw call. Status decorations (hp ring, slow ring, poison dot,
-## heal charge arc, elite glow) are drawn by shaders/enemy.gdshader from per-instance custom data.
+## heal charge arc) are drawn by shaders/enemy.gdshader from per-instance custom data.
 
 const SHADER := preload("res://shaders/enemy.gdshader")
 const EXTENT := 2.1  # must match the shader: quad half-size in enemy radii
 const FLAG_SLOWED := 1  # flags: = SwarmCore.FLAG_*
 const FLAG_POISONED := 2
-const FLAG_ELITE := 4
 const MIN_CAPACITY := 256
 const STRIDE := 16  # floats per instance: 2D transform (8) + color (4) + custom data (4); = SwarmCore.RENDER_STRIDE
 

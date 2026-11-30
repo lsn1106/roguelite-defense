@@ -14,8 +14,7 @@ MotionParams MotionParams::from_objects(Object *p_orbit, Object *p_motion) {
 		return params;
 	}
 	params.is_shaped = p_motion->get("is_shaped");
-	params.min_scale = p_motion->get("min_scale");
-	params.shrink_speed = p_motion->get("shrink_speed");
+	params.return_speed = p_motion->get("return_speed");
 	params.wobble = p_motion->get("wobble");
 	params.wobble_speed = p_motion->get("wobble_speed");
 	params.regen_cooldown = p_motion->get("regen_cooldown");
@@ -25,17 +24,18 @@ MotionParams MotionParams::from_objects(Object *p_orbit, Object *p_motion) {
 bool EnemyData::advance(double p_dt, const MotionParams &p_motion) {
 	const double distance = speed * p_dt * (slow_left > 0.0 ? slow_factor : 1.0);
 	slow_left = MAX(0.0, slow_left - p_dt);
-	const double dx = p_motion.orbit_a * std::sin(t);
-	const double dy = p_motion.orbit_b * std::cos(t);
+	const double orbit_a = p_motion.orbit_a * track;
+	const double orbit_b = p_motion.orbit_b * track;
+	const double dx = orbit_a * std::sin(t);
+	const double dy = orbit_b * std::cos(t);
 	t = std::fmod(t + distance / std::sqrt(dx * dx + dy * dy), Math_TAU);
 	traveled += distance;
 	age += p_dt;
 	const Vector2 previous = position;
-	double x = p_motion.orbit_a * std::cos(t);
-	double y = p_motion.orbit_b * std::sin(t);
+	double x = orbit_a * std::cos(t);
+	double y = orbit_b * std::sin(t);
 	if (p_motion.is_shaped) {
-		const double target = p_motion.min_scale + (1.0 - p_motion.min_scale) * CLAMP(hp / max_hp, 0.0, 1.0);
-		orbit_scale = Math::move_toward(orbit_scale, target, p_motion.shrink_speed * p_dt);
+		orbit_scale = Math::move_toward(orbit_scale, 1.0, p_motion.return_speed * p_dt);
 		const double length = std::sqrt(x * x + y * y);
 		const double radial = orbit_scale + (lane + p_motion.wobble * std::sin(wobble_phase + age * p_motion.wobble_speed)) / length;
 		x *= radial;

@@ -1,24 +1,25 @@
 {
   "seed": 0,
   "orbit": {
-    "a": 400,
-    "b": 170,
-    "min_scale": 0.45,
-    "shrink_speed": 0.12,
+    "a": 480,
+    "b": 210,
+    "pull_floor": 0.25,
+    "return_speed": 0.05,
     "lane": 12,
     "wobble": 5,
     "wobble_speed": 1.5
   },
-  "orbit_cap": 10,
-  "segment_seconds": 10,
+  "orbit_cap": 20,
+  "segment_seconds": 120,
   "card_choices": 3,
   "spawn_window_ratio": 0.75,
   "hero": {
     "name": "호버",
     "tower": "gun",
     "damage": 2,
-    "radius": 50,
-    "interval": 0.5
+    "radius": 10,
+    "interval": 0.5,
+    "enabled": false
   },
   "towers": {
     "gun": {
@@ -27,7 +28,9 @@
       "damage": 4,
       "interval": 0.4,
       "bullet_speed": 900,
+    "bullet_radius": 2,
       "aim_lead": 0,
+      "jitter_deg": 4,
       "color": "#40b0a0"
     }
   },
@@ -50,42 +53,43 @@
   "abilities": {
     "splash": {
       "name": "폭발",
-      "desc": "명중 지점 반경 45에 피해 60%",
-      "radius": 45,
-      "ratio": 0.6,
+      "desc": "명중 지점 주변에 같은 피해",
+      "radius": 60,
+      "ratio": 1.0,
       "color": "#e05030",
       "interval_mult": 1.3,
-      "tradeoff": "공격 간격 ×1.3",
+      "tradeoff": "공격 간격 증가",
       "max_picks": 4
     },
     "slow": {
       "name": "슬로우",
-      "desc": "1.5초간 이동 속도 50%",
+      "desc": "잠시 이동 속도 감소",
       "duration": 1.5,
       "factor": 0.5,
       "color": "#5090f0",
       "damage_mult": 0.7,
-      "tradeoff": "피해 ×0.7",
+      "tradeoff": "피해 감소",
       "max_picks": 4
     },
     "poison": {
       "name": "독",
-      "desc": "3초간 초당 피해 60% · 재생 회복 차단",
+      "desc": "지속 피해 · 재생 회복 차단",
       "duration": 3.0,
       "dps_ratio": 0.6,
       "color": "#b060e0",
       "damage_mult": 0.6,
-      "tradeoff": "직접 피해 ×0.6",
+      "tradeoff": "직접 피해 감소",
       "max_picks": 4
     },
     "homing": {
       "name": "추적미사일",
       "desc": "사거리 무시 · 표적을 쫓아감 · 레이저와 함께 못 붙임",
       "speed": 350,
+      "retarget_radius": 150,
       "color": "#f0e040",
-      "damage_mult": 1.8,
-      "interval_mult": 2.2,
-      "tradeoff": "피해 ×1.8 · 공격 간격 ×2.2",
+      "damage_mult": 2.5,
+      "interval_mult": 5.0,
+      "tradeoff": "피해 증가 · 공격 간격 증가",
       "max_picks": 4
     },
     "laser": {
@@ -93,8 +97,46 @@
       "desc": "즉시 명중 · 빗나가지 않음 · 추적미사일과 함께 못 붙임",
       "color": "#ff60c0",
       "damage_mult": 0.6,
-      "tradeoff": "피해 ×0.6",
+      "tradeoff": "피해 감소",
       "max_picks": 4
+    },
+    "ride": {
+      "name": "궤도 관통",
+      "desc": "첫 명중 후 궤도를 따라 적이 오는 쪽으로 날아가며 관통. 바깥 궤도일수록 멀리",
+      "color": "#a0ffe0",
+      "angle_deg": 90,
+      "hit_radius": 10,
+      "max_picks": 0
+    },
+    "sticky": {
+      "name": "끈끈이",
+      "desc": "기지에서 바깥으로 곧게 뻗는 장판(레벨마다 동 → 동서 → 동서남북) · 켜졌다 꺼졌다 반복 · 켜진 동안 선 위의 적을 크게 느리게 함 · 폭발이 닿으면 그 근처 선이 한 번 더 폭발",
+      "color": "#c0d040",
+      "radius": 49,
+      "length": 560,
+      "off_seconds": 5,
+      "factor": 0.1,
+      "max_picks": 0
+    },
+    "frost": {
+      "name": "냉기",
+      "desc": "가까운 부채꼴 범위 공격 · 느려진 적에게 추가 피해",
+      "color": "#a0e0ff",
+      "cone_deg": 70,
+      "slowed_bonus": 1.5,
+      "max_picks": 0
+    },
+    "tractor": {
+      "name": "견인",
+      "desc": "대상 주위를 돌며 주변 우리 총알을 붙잡아 대상 쪽으로 휘게 함 · 붙잡힌 동안 느려지고 사거리 소모 없음 · 붙잡힌 총알 관통 증가",
+      "color": "#80a0ff",
+      "radius": 160,
+      "turn_deg": 360,
+      "hold_seconds": 4,
+      "held_speed_mult": 0.5,
+      "circle_radius": 30,
+      "circle_seconds": 3,
+      "max_picks": 0
     }
   },
   "upgrades": {
@@ -142,7 +184,7 @@
     "normal": {
       "name": "일반",
       "desc": "기준치",
-      "hp": 20,
+      "hp": 10,
       "speed": 80,
       "radius": 8,
       "color": "#d0d0d0",
@@ -152,7 +194,7 @@
     },
     "fast": {
       "name": "고속",
-      "desc": "2배 속도 · 근접 구간을 빨리 통과",
+      "desc": "빠름 · 근접 구간을 빨리 통과",
       "hp": 10,
       "speed": 160,
       "radius": 6,
@@ -163,7 +205,7 @@
     },
     "regen": {
       "name": "재생",
-      "desc": "2.5초간 안 맞으면 주변까지 회복",
+      "desc": "한동안 안 맞으면 주변까지 회복",
       "hp": 30,
       "speed": 70,
       "radius": 8,
@@ -176,33 +218,28 @@
     "big": {
       "name": "대형",
       "desc": "고체력 · 느림",
-      "hp": 120,
+      "hp": 180,
       "speed": 45,
       "radius": 14,
       "color": "#b060e0",
       "unlock": 5,
       "weight": 1,
       "xp": 4
+    },
+    "elite": {
+      "name": "엘리트",
+      "desc": "매우 튼튼함 · 처치 시 골드·별가루",
+      "hp": 600,
+      "speed": 55,
+      "radius": 12,
+      "color": "#ffd040",
+      "xp": 10,
+      "bounty": { "gold": 5, "shards": 5 }
     }
   },
-  "elite": {
-    "hp_mult": 5,
-    "radius_mult": 1.4,
-    "speed_mult": 0.85,
-    "xp_mult": 5,
-    "color": "#ffd040"
-  },
-  "chest": {
-    "hp": 25,
-    "lifetime": 12,
-    "radius": 14,
-    "offset": 1.2,
-    "reward_weights": [60, 25, 10, 4, 1],
-    "color": "#c08040",
-    "shards": 30
-  },
   "shards": {
-    "per_xp": 5,
+    "kill_budget": 10,
+    "segment_bonus": 5,
     "cursor_bonus": 0.5,
     "gain_mult": 1.0
   },
@@ -210,34 +247,153 @@
   "stages": [
     {
       "name": "1. 외곽 궤도",
-      "enemies": ["normal", "fast", "big"],
-      "counts": [5, 7, 9, 11, 13, 15],
-      "elites": [0, 0, 0, 0, 0, 1],
+      "enemies": ["normal", "big", "elite"],
+      "enemy_mix": { "big": { "weight": 0.13 } },
+      "towers": ["gun", "missile", "slower"],
       "hp_mult": 1,
       "reward_mult": 1,
-      "clear_bonus": 60
-    },
-    {
-      "name": "2. 재생 성운",
-      "enemies": ["normal", "fast", "big", "regen"],
-      "counts": [8, 10, 12, 14, 16, 18],
-      "elites": [0, 0, 1, 0, 0, 1],
-      "hp_mult": 3,
-      "reward_mult": 2,
-      "clear_bonus": 150
-    },
-    {
-      "name": "3. 중력 우물",
-      "enemies": ["normal", "fast", "big", "regen"],
-      "counts": [10, 12, 14, 16, 18, 22],
-      "elites": [0, 1, 0, 1, 0, 2],
-      "hp_mult": 4,
-      "reward_mult": 4,
-      "clear_bonus": 400
+      "clear_bonus": 60,
+      "tracks": { "core": 0.325, "inner": 0.65, "outer": 1.0 },
+      "spawners": {
+        "inner_e": { "track": "inner", "angle": 0 },
+        "outer_e": { "track": "outer", "angle": 0 },
+        "core_e": { "track": "core", "angle": 0, "enemies": ["normal"], "group": [1, 1] }
+      },
+      "segments": [
+        { "spawns": { "inner_e": 60, "core_e": 30 }, "group": [3, 3] },
+        { "spawns": { "inner_e": 100, "core_e": 30 }, "group": [3, 3] },
+        { "spawns": { "inner_e": 167, "core_e": 30 }, "group": [3, 3] },
+        { "spawns": { "outer_e": 278, "core_e": 30 }, "group": [4, 7] },
+        { "spawns": { "outer_e": 464, "core_e": 30 }, "group": [4, 7] },
+        { "spawns": { "outer_e": 774, "core_e": 30 }, "group": [4, 7], "fixed": { "elite": 1 } },
+        { "spawns": { "outer_e": 904, "inner_e": 388, "core_e": 30 }, "group": [8, 15] },
+        { "spawns": { "outer_e": 1508, "inner_e": 647, "core_e": 30 }, "group": [8, 15] },
+        { "spawns": { "outer_e": 2516, "inner_e": 1078, "core_e": 30 }, "group": [8, 15], "fixed": { "elite": 1 } },
+        { "spawns": { "outer_e": 4196, "inner_e": 1798, "core_e": 30 }, "group": [8, 15], "fixed": { "elite": 1 } }
+      ]
     }
   ],
   "gold": {
-    "per_xp": 1,
-    "start": 0
+    "start": 20,
+    "kill_budget": 24,
+    "segment_bonus": 6
+  },
+  "spawn_group": {
+    "size": 3,
+    "interval": 0.2
+  },
+  "final_sweep_seconds": 90,
+  "slot": {
+    "cost": 5,
+    "max_towers": 2,
+    "joker": "joker",
+    "joker_weight": 0.5,
+    "joker_color": "#ffffff",
+    "towers": {
+      "gun": {
+        "targeting": "closest",
+        "concept": {"hit": "single", "role": "dealer"},
+        "name": "총",
+        "short": "총",
+        "weight": 1,
+        "color": "#40b0a0",
+        "abilities": [],
+        "range": 260,
+        "growth": [
+          { "damage_mult": 1.0, "interval_mult": 1.0, "pierce": 0 },
+          { "damage_mult": 1.5, "interval_mult": 0.9, "pierce": 1 },
+          { "damage_mult": 2.2, "interval_mult": 0.8, "pierce": 1 },
+          { "damage_mult": 3.2, "interval_mult": 0.65, "pierce": 2 },
+          { "damage_mult": 4.5, "interval_mult": 0.5, "pierce": 3 }
+        ],
+        "techs": {
+          "sniper": { "concept": {"hit": "single", "role": "dealer"}, "name": "저격", "desc": "멀리, 느리게, 강하게 · 굵은 탄이 일직선으로 깊게 관통", "range_mult": 2.0, "damage_mult": 5.1, "interval_mult": 2.0, "prefer": ["elite", "big"],
+            "levels": { "3": { "pierce": 2, "bullet_radius": 4, "damage_mult": 1.36 }, "4": { "pierce": 2, "bullet_radius": 6, "damage_mult": 1.17 }, "5": { "pierce": 4, "bullet_radius": 8 } } },
+          "buckshot": { "targeting": "closest", "concept": {"hit": "multi", "role": "dealer"}, "name": "산탄", "desc": "부채꼴로 여러 발 · 레벨이 오를수록 발 수 증가 · 관통 없음 · 사거리 밖 적에게도 격발", "damage_mult": 0.6, "interval_mult": 4.0, "any_range": true,
+            "levels": { "3": { "shots": 5, "spread": 48, "pierce": 0 }, "4": { "shots": 10, "spread": 60, "pierce": 0 }, "5": { "shots": 20, "spread": 72, "pierce": 0 } } }
+        }
+      },
+      "missile": {
+        "targeting": "first",
+        "concept": {"hit": "single", "role": "dealer"},
+        "name": "미사일",
+        "short": "미",
+        "weight": 1,
+        "color": "#f0e040",
+        "abilities": ["homing"],
+        "locked": true,
+        "growth": [
+          { "damage_mult": 1.0, "interval_mult": 1.0 },
+          { "damage_mult": 1.5, "interval_mult": 0.9 },
+          { "damage_mult": 2.2, "interval_mult": 0.8 },
+          { "damage_mult": 3.2, "interval_mult": 0.65 },
+          { "damage_mult": 4.5, "interval_mult": 0.5 }
+        ],
+        "techs": {
+          "cluster": { "targeting": "last", "concept": {"hit": "area", "role": "dealer"}, "name": "집속탄", "desc": "명중 지점 범위 폭발 · 레벨이 오를수록 범위 증가 · 느리게 발사", "damage_mult": 0.2934, "interval_mult": 2.31, "abilities": ["splash"],
+            "levels": { "3": { "splash_radius": 70 }, "4": { "splash_radius": 104 }, "5": { "splash_radius": 156 } } },
+          "tractor": { "concept": {"hit": "none", "role": "support"}, "name": "견인탄", "desc": "천천히 날아가 대상 주위를 빙글빙글 돌며 주변 우리 총알을 대상 쪽으로 모음 · 붙잡힌 총알 관통 증가 · 다 돌면 대상 타격 · 피해 약함", "damage_mult": 0.2, "interval_mult": 2.0, "speed_mult": 0.4, "abilities": ["tractor"], "prefer": ["elite", "big"],
+            "levels": { "3": { "pierce_bonus": 1 }, "4": { "pierce_bonus": 2 }, "5": { "pierce_bonus": 4 } } }
+        }
+      },
+      "slower": {
+        "targeting": "first",
+        "concept": {"hit": "single", "role": "support"},
+        "name": "슬로워",
+        "short": "슬",
+        "weight": 1,
+        "color": "#5090f0",
+        "abilities": ["slow"],
+        "range": 260,
+        "growth": [{ "damage_mult": 1.0, "interval_mult": 1.0 }, { "damage_mult": 1.5, "interval_mult": 0.9 }, { "damage_mult": 2.2, "interval_mult": 0.8 }, { "damage_mult": 3.2, "interval_mult": 0.65 }, { "damage_mult": 4.5, "interval_mult": 0.5 }],
+        "techs": {
+          "sticky": { "concept": {"hit": "none", "role": "support"}, "name": "끈끈이 투척", "desc": "기지에서 곧게 뻗는 끈끈이 선을 켰다 껐다 · 선에 걸린 적이 크게 느려져 뭉침 · 레벨마다 선 증가 · 폭발이 닿으면 선도 폭발", "damage_mult": 0.0, "abilities": ["sticky"],
+            "levels": { "3": { "on_seconds": 5, "lines": 1, "blast_mult": 4 }, "4": { "on_seconds": 7.5, "lines": 2, "blast_mult": 5 }, "5": { "on_seconds": 10, "lines": 4, "blast_mult": 6 } } },
+          "frost": { "targeting": "closest", "concept": {"hit": "area", "role": "support"}, "name": "얼음분사", "desc": "가까운 적들에게 부채꼴로 냉기 · 감속 · 느려진 적에게 추가 피해", "range_mult": 0.45, "damage_mult": 1.5, "abilities": ["frost"] }
+        }
+      },
+      "laser": {
+        "name": "레이저",
+        "short": "레",
+        "weight": 1,
+        "color": "#ff60c0",
+        "abilities": ["laser"],
+        "range": 360
+      },
+      "crusher": {
+        "name": "분쇄기",
+        "short": "분",
+        "weight": 1,
+        "color": "#e07040",
+        "abilities": [],
+        "attack": "melee",
+        "range": 90,
+        "interval_mult": 1.5
+      },
+      "gauss": {
+        "name": "가우스",
+        "short": "가",
+        "weight": 1,
+        "color": "#a080ff",
+        "abilities": [],
+        "attack": "pull",
+        "pull": 0.25,
+        "interval_mult": 2.5
+      },
+      "mine": {
+        "name": "광산",
+        "short": "광",
+        "weight": 0,
+        "color": "#e0c060",
+        "abilities": [],
+        "attack": "none",
+        "gold_per_sec": 0.5
+      }
+    },
+    "start_towers": ["gun"],
+    "fusion": { "xp_levels": [1, 3, 6, 10], "tech_level": 3 },
+    "nudges_start": 1,
+    "nudges_per_spin": 1,
+    "nudges_per_segment": 1
   }
 }

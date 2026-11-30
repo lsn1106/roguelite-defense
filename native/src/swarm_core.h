@@ -22,7 +22,6 @@ public:
 	static constexpr int RENDER_STRIDE = 16;
 	static constexpr int FLAG_SLOWED = 1;
 	static constexpr int FLAG_POISONED = 2;
-	static constexpr int FLAG_ELITE = 4;
 
 	// `orbit` = Orbit, `motion` = EnemyMotion.
 	void configure(Object *p_orbit, Object *p_motion, double p_regen_radius, double p_regen_ratio);

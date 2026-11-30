@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless balance simulation: card strategies × cursor modes (card mode: forces cards on and a 1-muzzle tower).
-## Cursor "chase" snaps onto a chest if any, else the furthest-traveled enemy, every step (an idealized player);
+## Cursor "chase" snaps onto the furthest-traveled enemy, every step (an idealized player);
 ## "early" chases only for the first EARLY_SEGMENTS segments; "none" never attacks.
 ## Usage: Godot --headless --path . --script res://tools/balance_sim.gd
 ## SIM_QUICK=1 runs only the chase cursor with fewer seeds, for fast tuning iterations.
@@ -49,7 +49,7 @@ func _prefer(hand: Array, predicate: Callable) -> int:
 
 
 func _run_strategy(name: String, choose: Callable, cursor_mode: String, seeds: int) -> void:
-	var totals := {"wins": 0, "segments": 0, "level": 0, "peak": 0, "pulses": 0, "hero_cards": 0, "chest_cards": 0, "fired": 0, "hit": 0}
+	var totals := {"wins": 0, "segments": 0, "level": 0, "peak": 0, "pulses": 0, "hero_cards": 0, "fired": 0, "hit": 0}
 	var timeline: Array[float] = []
 	for i in seeds:
 		_rng.seed = i
@@ -61,10 +61,10 @@ func _run_strategy(name: String, choose: Callable, cursor_mode: String, seeds: i
 		timeline.resize(counts.size())
 		for s in counts.size():
 			timeline[s] += float(counts[s]) / seeds
-	print("%-17s win %2d/%d  seg %4.1f  lvl %4.1f  peak %5.1f  pulses %5.1f  hero picks %4.1f  chest cards %4.1f  bullet acc %3d%%" % [
+	print("%-17s win %2d/%d  seg %4.1f  lvl %4.1f  peak %5.1f  pulses %5.1f  hero picks %4.1f  bullet acc %3d%%" % [
 		name, totals.wins, seeds, float(totals.segments) / seeds, float(totals.level) / seeds,
 		float(totals.peak) / seeds, float(totals.pulses) / seeds, float(totals.hero_cards) / seeds,
-		float(totals.chest_cards) / seeds, roundi(100.0 * totals.hit / maxf(1.0, totals.fired)),
+		roundi(100.0 * totals.hit / maxf(1.0, totals.fired)),
 	])
 	print("    orbit by segment: " + " ".join(timeline.map(func(n): return "%3d" % roundi(n))))
 
@@ -92,11 +92,7 @@ func _play(run: StageRun, choose: Callable, cursor_mode: String) -> Dictionary:
 			run.step(STEP, OFFSCREEN if is_cursor_off else SimBot.chase_target(run))
 			peak = maxi(peak, run.swarm.size())
 			timeline[mini(run.segment, timeline.size() - 1)] = run.swarm.size()
-	var total_picks := 0
-	for id in run.loadout.picks:
-		total_picks += run.loadout.picks[id]
 	return {
-		"chest_cards": total_picks - run.progress.level,
 		"wins": 1 if run.result == "win" else 0,
 		"segments": run.segment + 1,
 		"level": run.progress.level,
