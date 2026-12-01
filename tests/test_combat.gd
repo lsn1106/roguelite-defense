@@ -383,6 +383,39 @@ func _test_bullet() -> void:
 	var through := Bullet.new(Vector2.ZERO, Vector2(1, 0), 10.0, [], 50.0, 150.0, Color.WHITE, 5)
 	var first := through.step(1.0, _swarm(deep))
 	t.check(first.size() == 1 and not through.is_done, "a piercing bullet keeps flying after a hit")
+	_test_pierce_once()
+	_test_scatter()
+
+
+## Scatter turns the aim by a random angle in [min, max] degrees; positive is toward the target's motion.
+func _test_scatter() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var aim := Vector2(100, 0)
+	for velocity in [Vector2(0, 50), Vector2(0, -50)]:
+		var ahead := true
+		for i in 200:
+			var heading := Bullet.scattered(aim, velocity, 0.0, 4.0, rng)
+			var turn := rad_to_deg(aim.angle_to(heading)) * signf(velocity.y)
+			ahead = ahead and turn >= -0.001 and turn <= 4.001
+		t.check(ahead, "0~+4° scatter always leans toward the target's motion (velocity %s)" % velocity)
+	var spread := []
+	for i in 200:
+		spread.append(rad_to_deg(aim.angle_to(Bullet.scattered(aim, Vector2.ZERO, -4.0, 4.0, rng))))
+	t.check(spread.min() < -2.0 and spread.max() > 2.0 and spread.all(func(a): return absf(a) <= 4.001), "an even scatter spreads both ways")
+
+
+## A pierced enemy is hit once per bullet, even when nothing else keeps its handle between steps (the swarm
+## hands out a new handle object once the old one is freed) and it still overlaps the bullet's next steps.
+func _test_pierce_once() -> void:
+	var orbit := Orbit.new(300.0, 160.0)
+	var swarm := EnemySwarm.new(orbit)
+	swarm.add(_enemy(orbit, Vector2(40, 0)))  # no reference kept here
+	var slow := Bullet.new(Vector2.ZERO, Vector2(1, 0), 1.0, [], 60.0, 300.0, Color.WHITE, 3).with_hit_radius(8.0)
+	var count := 0
+	for i in 30:
+		count += slow.step(1.0 / 60.0, swarm).size()
+	t.check(count == 1, "a piercing bullet hits each enemy once (got %d hits)" % count)
 
 
 func _test_buckshot() -> void:
@@ -737,4 +770,4 @@ func _test_elite_enemy() -> void:
 	var cfg: Dictionary = t.load_config()
 	var elite := EnemyFactory.create("elite", cfg.enemies.elite, Orbit.new(300.0, 160.0))
 	t.check(elite.type == "elite" and elite.max_hp >= float(cfg.enemies.big.hp) * 3.0, "the elite is its own sturdy enemy type (several big enemies worth of hp)")
-	t.check(int(cfg.enemies.elite.bounty.gold) > 0 and int(cfg.enemies.elite.bounty.shards) > 0, "elites carry a gold and shard bounty")
+	t.check(int(cfg.enemies.elite.bounty.gold) > 0 and int(cfg.enemies.elite.first_kill_shards) > 0, "elites carry a gold bounty and first-kill shards")

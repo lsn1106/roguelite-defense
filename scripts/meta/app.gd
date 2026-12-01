@@ -9,6 +9,7 @@ const RESET_CONFIRM_SECONDS := 3.0
 const DEBUG_SHARDS := 100
 
 var save_path := "user://save.json"  # tests point this elsewhere before adding the node
+var tree_path := TREE_PATH  # the 성도 tree; edit mode saves back here
 var tree: Dictionary = {}
 var meta: Dictionary = {}
 var game: Node = null
@@ -17,16 +18,18 @@ var _reset_armed_until := -1.0  # seconds (engine ticks) until which a second re
 
 
 func _ready() -> void:
-	tree = MetaTree.load_tree(TREE_PATH)
+	tree = MetaTree.load_tree(tree_path)
 	meta = SaveStore.load_meta(save_path)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	_screen = MetaScreen.new()
 	layer.add_child(_screen)
-	_screen.buy_requested.connect(buy)
+	_screen.node_pressed.connect(press_node)
 	_screen.launch_requested.connect(launch)
 	_screen.reset_requested.connect(request_reset)
 	_screen.debug_shards_requested.connect(add_debug_shards)
+	_screen.tree_edited.connect(edit_tree)
+	_screen.tree_save_requested.connect(save_tree)
 	_screen.refresh(meta, tree, Config.data.stages)
 
 
@@ -34,12 +37,31 @@ func is_meta_screen_visible() -> bool:
 	return _screen.visible
 
 
-func buy(node_id: String) -> void:
-	if not MetaTree.can_buy(meta, tree, node_id):
+## Prototype: pressing an open node buys it, pressing an owned node again refunds it.
+func press_node(node_id: String) -> void:
+	if MetaTree.can_buy(meta, tree, node_id):
+		meta = MetaTree.buy(meta, tree, node_id)
+	elif MetaTree.can_refund(meta, tree, node_id):
+		meta = MetaTree.refund(meta, tree, node_id)
+	else:
 		return
-	meta = MetaTree.buy(meta, tree, node_id)
 	_save()
 	_screen.refresh(meta, tree, Config.data.stages)
+
+
+## Edit mode: takes the edited tree (runs use it right away; saved only on save_tree).
+func edit_tree(edited: Dictionary) -> void:
+	tree = edited
+	_screen.refresh(meta, tree, Config.data.stages)
+
+
+## Edit mode: writes the tree back to its json.
+func save_tree() -> void:
+	if not MetaTreeEdit.save(tree_path, tree):
+		_screen.show_error("트리 저장 실패 — 콘솔 확인")
+		return
+	var cut_off := MetaTree.unreachable(tree)
+	_screen.show_error("저장함: %s%s" % [tree_path, "" if cut_off.is_empty() else "  ·  루트와 끊긴 노드: %s" % ", ".join(cut_off)])
 
 
 ## Debug builds: adds DEBUG_SHARDS shards (testing purchases), saved.

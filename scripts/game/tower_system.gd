@@ -2,7 +2,7 @@ class_name TowerSystem
 extends RefCounted
 ## Fires every muzzle of the hero tower and advances its shots. Delivery depends on the muzzle:
 ## plain muzzles fire straight bullets (can miss; `shots` of them fanned over `spread` degrees, each piercing
-## `pierce` enemies and scattered up to the tower's `jitter_deg`), "laser" hits instantly, "homing" fires missiles.
+## `pierce` enemies and scattered by their `jitter`, see TowerBuild.muzzle_stats), "laser" hits instantly, "homing" fires missiles.
 ## Slot towers may set `attack`: "melee" hits every enemy within range of the base, "pull" drags its
 ## target's orbit inward (no damage, down to `floor`), "none" never fires (e.g. the gold mine).
 ## Missiles with "tractor" circle their target (`circle_radius`, `circle_seconds`) and hold the bullets within
@@ -87,10 +87,9 @@ func _fire(index: int, muzzle: Dictionary, stats: Dictionary, tower_cfg: Diction
 	var speed := float(tower_cfg.bullet_speed)
 	var aim := Bullet.aim_point(target.position, target.velocity, speed, float(tower_cfg.aim_lead))
 	var shots := int(stats.shots)
-	var jitter := deg_to_rad(float(tower_cfg.get("jitter_deg", 0.0)))
 	for shot in shots:
 		var fan := 0.0 if shots == 1 else deg_to_rad(float(stats.spread)) * (float(shot) / (shots - 1) - 0.5)
-		var heading := aim.rotated(fan + (rng.randf_range(-jitter, jitter) if jitter > 0.0 else 0.0))
+		var heading := Bullet.scattered(aim.rotated(fan), target.velocity, float(stats.jitter[0]), float(stats.jitter[1]), rng)
 		var bullet := Bullet.new(Vector2.ZERO, heading, stats.damage, muzzle.abilities, speed, stats.range, color, int(stats.pierce)).with_hit_radius(stats.bullet_radius).from_tower(int(muzzle.get("id", -1)))
 		if "ride" in muzzle.abilities and orbit != null:
 			bullet.ride_on(orbit, deg_to_rad(float(abilities_cfg.ride.angle_deg)), float(abilities_cfg.ride.hit_radius))

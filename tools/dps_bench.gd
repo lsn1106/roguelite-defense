@@ -188,10 +188,7 @@ func _stage_cap(cfg: Dictionary, bench: Dictionary, stage: int) -> int:
 ## The orbit cap with every 성도 node bought.
 func _max_orbit_cap(cfg: Dictionary) -> int:
 	var tree := MetaTree.load_tree(META_TREE_PATH)
-	var maxed := {}
-	for node in tree.nodes:
-		maxed[node.id] = int(node.max_level)
-	return int(MetaTree.apply(cfg, tree, MetaState.initial().merged({"levels": maxed}, true)).orbit_cap)
+	return int(MetaTree.apply(cfg, tree, MetaState.initial().merged({"levels": MetaTree.all_owned(tree)}, true)).orbit_cap)
 
 
 ## One column per stage: its last segment replayed through StageRun (DpsBench.measure_stage).
@@ -248,6 +245,8 @@ func _render(cfg: Dictionary, bench: Dictionary, kinds: Array, stages: Array) ->
 		ok = ok and _write(DpsReport.tower_file(kind.id), DpsReport.tower_html(data, kind))
 	for stage in stages:
 		ok = ok and _write(DpsReport.stage_file(stage.number), DpsReport.stage_html(data, stage.merged({"checks": _checks(cfg, bench, int(stage.number) - 1)})))
+	var tree := MetaTree.load_tree(META_TREE_PATH)
+	ok = ok and not tree.is_empty() and _write(MetaReport.FILE, MetaReport.html(data, tree, cfg))
 	return ok
 
 
@@ -326,12 +325,11 @@ func _label(cfg: Dictionary, towers: Array) -> String:
 		return "%s Lv%d" % [name, int(spec.get("level", 1))]))
 
 
-## A stage's segments: planned enemies (seed 1) and their hp per second over the spawn window.
+## A stage's segments: planned enemies, spawn and clear seconds, and their hp per second over the spawn time.
 func _stage(cfg: Dictionary, index: int) -> Dictionary:
 	var stage: Dictionary = cfg.stages[index]
 	var enemies := WavePlanner.stage_enemies(cfg.enemies, stage)
-	var planned := WavePlanner.plan(enemies, stage.segments, 1, stage.spawners)
-	var window := float(cfg.segment_seconds) * float(cfg.spawn_window_ratio)
+	var planned := WavePlanner.plan(enemies, stage.segments, stage.spawners)
 	var demand: Array = []
 	for i in planned.size():
 		var counts := WavePlanner.merged(planned[i])
@@ -340,9 +338,10 @@ func _stage(cfg: Dictionary, index: int) -> Dictionary:
 		for type in counts:
 			count += int(counts[type])
 			hp += int(counts[type]) * float(enemies[type].hp) * float(stage.hp_mult)
-		demand.append({"segment": i + 1, "count": count, "big": int(counts.get("big", 0)), "dps": hp / window})
-	return {"number": index + 1, "name": stage.name, "window": window, "segment_seconds": float(cfg.segment_seconds),
-		"sweep": float(cfg.final_sweep_seconds), "cap": int(cfg.orbit_cap), "chart_id": "stage%d" % (index + 1), "demand": demand, "economy": _economy(cfg, stage, planned), "enemies": DpsBench.stage_enemies(cfg, index)}
+		var spawn := WavePlanner.spawn_seconds(stage, i)
+		demand.append({"segment": i + 1, "count": count, "big": int(counts.get("big", 0)), "dps": hp / spawn, "spawn": spawn, "clear": WavePlanner.clear_seconds(stage, i)})
+	return {"number": index + 1, "name": stage.name, "cap": int(cfg.orbit_cap), "chart_id": "stage%d" % (index + 1), "demand": demand, "economy": _economy(cfg, stage, planned), "enemies": DpsBench.stage_enemies(cfg, index),
+		"spawns": DpsBench.stage_spawns(cfg, index)}
 
 
 ## Expected gold per segment and running totals of spins, wins (nudges included) and shards for a stage
@@ -363,10 +362,11 @@ func _economy(cfg: Dictionary, stage: Dictionary, planned: Array) -> Dictionary:
 	var rows: Array = []
 	var sums := {"spins": 0.0, "nudges": 0.0, "shards": 0.0}
 	var wins: Array = odds.map(func(_o): return 0.0)
+	var shards := EconomyForecast.first_run_shards(cfg, stage, planned)
 	for i in planned.size():
 		sums.spins += spins[i]
 		sums.nudges += nudges[i]
-		sums.shards += EconomyForecast.segment_shards(cfg, stage, WavePlanner.merged(planned[i]))
+		sums.shards += shards[i]
 		for k in odds.size():
 			wins[k] += spins[i] * odds[k].spin + nudges[i] * odds[k].nudge
 		rows.append({"segment": i + 1, "gold": golds[i], "spins": sums.spins, "nudges": sums.nudges, "wins": wins.duplicate(), "shards": sums.shards})

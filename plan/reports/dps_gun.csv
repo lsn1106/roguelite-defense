@@ -1,12 +1,12 @@
 ﻿이름,key,fp,scattered ∞,scattered 기본,packed ∞,packed 기본
-총 Lv1,gun:1:,3048fefa,8.8,7.3,8.8,7.3
-총 Lv2,gun:2:,3048fefa,28.2,23.5,30.0,25.1
-총 Lv3,gun:3:,3048fefa,47.8,27.7,49.9,28.8
-총 Lv4,gun:4:,3048fefa,93.4,79.7,128.0,100.0
-총 Lv5,gun:5:,3048fefa,154.8,95.3,288.0,160.0
-저격 Lv3,gun:3:sniper,3048fefa,246.2,40.7,280.8,46.0
-저격 Lv4,gun:4:sniper,3048fefa,369.2,48.0,412.4,54.0
-저격 Lv5,gun:5:sniper,3048fefa,654.8,71.7,1019.0,110.3
-산탄 Lv3,gun:3:buckshot,3048fefa,13.4,12.5,11.1,9.9
-산탄 Lv4,gun:4:buckshot,3048fefa,58.4,37.5,32.8,21.2
-산탄 Lv5,gun:5:buckshot,3048fefa,213.1,153.7,101.9,95.7
+총 Lv1,gun:1:,cd66eb3d,8.8,7.3,8.8,7.3
+총 Lv2,gun:2:,cd66eb3d,21.4,17.8,30.0,25.1
+총 Lv3,gun:3:,cd66eb3d,35.8,20.3,49.9,28.8
+총 Lv4,gun:4:,cd66eb3d,61.4,79.7,128.0,100.0
+총 Lv5,gun:5:,cd66eb3d,101.4,95.3,288.0,159.7
+저격 Lv3,gun:3:sniper,cd66eb3d,193.3,45.7,282.8,46.0
+저격 Lv4,gun:4:sniper,cd66eb3d,320.8,54.3,412.4,54.0
+저격 Lv5,gun:5:sniper,cd66eb3d,523.3,91.0,1019.0,111.0
+산탄 Lv3,gun:3:buckshot,cd66eb3d,13.6,12.8,10.0,9.7
+산탄 Lv4,gun:4:buckshot,cd66eb3d,57.6,38.0,32.3,22.1
+산탄 Lv5,gun:5:buckshot,cd66eb3d,212.4,153.0,101.5,95.7

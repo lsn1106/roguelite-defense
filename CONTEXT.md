@@ -11,7 +11,7 @@
 | 궤도 포화 | 궤도 위 적 수가 상한(`orbit_cap`)에 닿음 → 실패 | StageRun |
 | 적 무리 (EnemySwarm) | 궤도 위 적 전체: 이동, 재생 회복 펄스, 범위·표적 질의, 죽은 적 제거. 공간 색인을 숨긴다. 구현은 C++ `SwarmCore`: 적은 구조체 배열, GDScript에는 `Enemy` 핸들로 보인다 | `scripts/game/enemy_swarm.gd`, `native/src/swarm_core.*` |
 | 끌어당김 | 타워가 적의 궤도를 중심 쪽으로 당김(`orbit_scale`). 하한 `orbit.pull_floor`, 복귀 속도 `orbit.return_speed` | Enemy, TowerSystem |
-| 수확 (RunHarvest) | 런 중 얻는 보상 누계: 별가루·골드·처치 수. 처치·상자·클리어 보상 규칙 | `scripts/game/run_harvest.gd` |
+| 수확 (RunHarvest) | 런 중 얻는 보상 누계: 별가루·골드·처치 수. 골드는 처치·구간 정리, 별가루는 최초 보상(구간 첫 통과·첫 처치·첫 클리어) | `scripts/game/run_harvest.gd` |
 | 별가루 | 메타 재화. 런이 끝나면 성도로 가져간다 | RunHarvest → MetaState |
 | 골드 | 스테이지 한정 재화. 처치와 광산에서 얻고 슬롯 스핀에 쓴다 | RunHarvest |
 | 슬롯머신 | 3×3. 가로·세로·대각선 8줄 중 3칸이 같은 심볼인 줄마다 그 타워 1개. 조커는 아무 심볼 (`config.slot`) | `scripts/core/slot_machine.gd`, StageRun.spin |

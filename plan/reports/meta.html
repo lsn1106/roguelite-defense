@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>성도</title><style>
+:root { --bg:#ffffff; --fg:#1c1f23; --muted:#5f6670; --line:#dde1e6; --heat:40 150 130; --up:#1a7f37; --down:#c62828; --demand:#d9480f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#15181c; --fg:#e6e8eb; --muted:#9aa3ad; --line:#2c3238; --heat:70 190 165; --up:#57d17a; --down:#ff7a7a; --demand:#ff8c42; } }
+:root[data-theme="dark"] { --bg:#15181c; --fg:#e6e8eb; --muted:#9aa3ad; --line:#2c3238; --heat:70 190 165; --up:#57d17a; --down:#ff7a7a; --demand:#ff8c42; }
+body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+main { max-width:1100px; margin:0 auto; padding:24px 16px 48px; }
+h1 { font-size:22px; margin:0 0 8px; } h2 { font-size:17px; margin:28px 0 8px; }
+.note { color:var(--muted); margin:4px 0 10px; }
+.wrap { overflow-x:auto; }
+table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
+th, td { padding:5px 10px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+th:first-child, table.plain td, table.plain:not(.num) th { text-align:left; }
+table.num td { text-align:right; }
+thead th { position:sticky; top:0; background:var(--bg); }
+th.group { text-align:center; border-bottom:1px solid var(--muted); position:relative; }
+.pic { display:none; position:fixed; top:16px; right:16px; z-index:5; border:1px solid var(--line); }  /* fixed: table wrappers scroll and would clip it */
+.pic img { display:block; width:320px; }
+th.group:hover .pic { display:block; }
+tr.first > * { border-top:2px solid var(--line); }
+table.heat td { background:rgb(var(--heat) / var(--a)); }
+.up { color:var(--up); } .down { color:var(--down); } .even { color:var(--muted); }
+.miss { color:var(--down); font-weight:600; }
+.stale { font-size:11px; font-weight:600; color:var(--down); border:1px solid currentColor; border-radius:4px; padding:0 4px; margin-left:4px; }
+nav.tabs { margin:0 0 16px; border-bottom:1px solid var(--line); }
+.tab-row { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+.tab-row + .tab-row { border-top:1px dashed var(--line); }
+.tab-label { width:56px; color:var(--muted); font-size:12px; }
+nav.tabs a { padding:8px 14px; text-decoration:none; color:var(--muted); border-bottom:2px solid transparent; margin-bottom:-1px; }
+nav.tabs a:hover { color:var(--fg); }
+nav.tabs a[aria-current] { color:var(--fg); font-weight:600; border-bottom-color:var(--fg); }
+nav.tabs .hint { margin-left:auto; color:var(--muted); font-size:12px; }
+a { color:inherit; }
+.tree { overflow-x:auto; margin:4px 0 12px; }
+.tree ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
+.tree li { display:flex; align-items:center; position:relative; padding:3px 0; }
+.tree li > ul { margin-left:28px; position:relative; }
+.tree li > ul::before { content:""; position:absolute; left:-28px; top:50%; width:14px; border-top:1px solid var(--muted); }
+.tree ul ul > li::before { content:""; position:absolute; left:-14px; top:50%; width:14px; border-top:1px solid var(--muted); }
+.tree ul ul > li::after { content:""; position:absolute; left:-14px; top:0; bottom:0; border-left:1px solid var(--muted); }
+.tree ul ul > li:first-child::after { top:50%; } .tree ul ul > li:last-child::after { bottom:50%; } .tree ul ul > li:only-child::after { display:none; }
+.tree button { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:4px 10px; cursor:pointer; white-space:nowrap; }
+.tree button span { color:var(--muted); margin-left:8px; font-variant-numeric:tabular-nums; }
+.tree button.on { border-color:var(--fg); font-weight:600; }
+.chip { font-style:normal; font-size:11px; margin-left:6px; padding:0 5px; border-radius:4px; border:1px solid var(--line); color:var(--muted); }
+.chip.strategy { color:var(--demand); border-color:currentColor; }
+h3 { font-size:15px; margin:18px 0 6px; }
+.tree.filtered button:not(.lit) { opacity:.4; } ul.explain { padding-left:20px; color:var(--fg); } ul.explain li { margin:4px 0; }
+svg { width:100%; max-width:720px; height:auto; display:block; margin:8px 0; }
+svg.meta { max-width:none; } svg .meta-link { stroke:var(--muted); stroke-width:2; }
+svg .meta-node rect { fill:var(--bg); stroke:var(--fg); stroke-width:1.5; } svg .meta-node.root rect { stroke:var(--up); stroke-width:2.5; }
+svg .meta-node text.name { fill:var(--fg); font-size:12px; font-weight:600; }
+svg text { fill:var(--muted); font-size:11px; } svg .axis { stroke:var(--line); } svg .demand { stroke:var(--demand); fill:none; stroke-width:2.5; }
+</style></head><body><main>
+<nav class="tabs"><div class="tab-row"><span class="tab-label">타워</span><a href="dps_gun.html">총</a><a href="dps_missile.html">미사일</a><a href="dps_slower.html">슬로워</a><span class="hint">← → 로 이동</span></div><div class="tab-row"><span class="tab-label">스테이지</span><a href="dps_stage1.html">1. 외곽 궤도</a></div><div class="tab-row"><span class="tab-label">성도</span><a href="meta.html" aria-current="page">성도</a></div></nav>
+<h1>성도</h1>
+<p class="note">루트는 처음부터 보유. 선행 노드(선으로 이어진 노드 중 루트에서 한 칸 더 가까운 노드)를 모두 보유해야 살 수 있다. 노드마다 가격이 정해져 있다. 수정은 게임 성도 화면의 [디버그] 편집 모드에서.</p>
+<div class="wrap"><svg class="meta" width="1132" height="246" viewBox="0 0 1132 246"><line class="meta-link" x1="76" y1="123" x2="216" y2="123"/><line class="meta-link" x1="356" y1="39" x2="496" y2="123"/><line class="meta-link" x1="356" y1="39" x2="216" y2="123"/><line class="meta-link" x1="356" y1="39" x2="216" y2="39"/><line class="meta-link" x1="356" y1="123" x2="216" y2="123"/><line class="meta-link" x1="216" y1="39" x2="76" y2="123"/><line class="meta-link" x1="216" y1="39" x2="356" y2="123"/><line class="meta-link" x1="496" y1="123" x2="356" y2="123"/><line class="meta-link" x1="496" y1="123" x2="636" y2="123"/><g class="meta-node root"><title>전역 루트 · 성도의 시작</title><rect x="16" y="100" width="120" height="46" rx="4"/><text class="name" x="76" y="120" text-anchor="middle">전역 루트</text><text x="76" y="137" text-anchor="middle"></text></g><g class="meta-node"><title>미사일 해금 · 슬롯에 미사일 등장 · slot.towers.missile.locked = false</title><rect x="296" y="16" width="120" height="46" rx="4"/><text class="name" x="356" y="36" text-anchor="middle">미사일 해금</text><text x="356" y="53" text-anchor="middle">= false</text></g><g class="meta-node"><title>슬로워 해금 · 슬롯에 슬로워 등장 · slot.towers.slower.locked = false</title><rect x="296" y="100" width="120" height="46" rx="4"/><text class="name" x="356" y="120" text-anchor="middle">슬로워 해금</text><text x="356" y="137" text-anchor="middle">= false</text></g><g class="meta-node"><title>시작 골드 · 스테이지 시작 골드 증가 · gold.start +30</title><rect x="156" y="100" width="120" height="46" rx="4"/><text class="name" x="216" y="120" text-anchor="middle">시작 골드</text><text x="216" y="137" text-anchor="middle">+30</text></g><g class="meta-node"><title>시작 골드 · 스테이지 시작 골드 증가 · gold.start +5</title><rect x="716" y="16" width="120" height="46" rx="4"/><text class="name" x="776" y="36" text-anchor="middle">시작 골드</text><text x="776" y="53" text-anchor="middle">+5</text></g><g class="meta-node"><title>타워 슬롯 · 최대 타워 수 증가 · slot.max_towers +1</title><rect x="576" y="100" width="120" height="46" rx="4"/><text class="name" x="636" y="120" text-anchor="middle">타워 슬롯</text><text x="636" y="137" text-anchor="middle">+1</text></g><g class="meta-node"><title>타워 슬롯 · 최대 타워 수 증가 · slot.max_towers +1</title><rect x="856" y="16" width="120" height="46" rx="4"/><text class="name" x="916" y="36" text-anchor="middle">타워 슬롯</text><text x="916" y="53" text-anchor="middle">+1</text></g><g class="meta-node"><title>타워 슬롯 · 최대 타워 수 증가 · slot.max_towers +1</title><rect x="996" y="16" width="120" height="46" rx="4"/><text class="name" x="1056" y="36" text-anchor="middle">타워 슬롯</text><text x="1056" y="53" text-anchor="middle">+1</text></g><g class="meta-node"><title>궤도 여유 · 포화 상한 증가 · orbit_cap 300</title><rect x="156" y="16" width="120" height="46" rx="4"/><text class="name" x="216" y="36" text-anchor="middle">궤도 여유</text><text x="216" y="53" text-anchor="middle">300</text></g><g class="meta-node"><title>궤도 여유 · 포화 상한 증가 · orbit_cap 1000</title><rect x="436" y="100" width="120" height="46" rx="4"/><text class="name" x="496" y="120" text-anchor="middle">궤도 여유</text><text x="496" y="137" text-anchor="middle">1000</text></g><g class="meta-node"><title>궤도 여유 · 포화 상한 증가 · orbit_cap 3000</title><rect x="716" y="184" width="120" height="46" rx="4"/><text class="name" x="776" y="204" text-anchor="middle">궤도 여유</text><text x="776" y="221" text-anchor="middle">3000</text></g><g class="meta-node"><title>궤도 여유 · 포화 상한 증가 · orbit_cap 10000</title><rect x="856" y="184" width="120" height="46" rx="4"/><text class="name" x="916" y="204" text-anchor="middle">궤도 여유</text><text x="916" y="221" text-anchor="middle">10000</text></g><g class="meta-node"><title>궤도 여유 · 포화 상한 증가 · orbit_cap 30000</title><rect x="996" y="184" width="120" height="46" rx="4"/><text class="name" x="1056" y="204" text-anchor="middle">궤도 여유</text><text x="1056" y="221" text-anchor="middle">30000</text></g></svg></div>
+<h2>노드</h2>
+<p>전부 사면 별가루 38</p>
+<div class="wrap"><table class="plain"><thead><tr><th>노드</th><th>id</th><th>설명</th><th>가격</th><th>효과</th><th>config 경로</th><th>연결</th></tr></thead><tbody><tr><td>전역 루트</td><td>root</td><td>성도의 시작</td><td>—</td><td></td><td></td><td>orbit_room_1, start_gold_1</td></tr><tr><td>미사일 해금</td><td>missile_unlock</td><td>슬롯에 미사일 등장</td><td>1.0</td><td>= false</td><td>slot.towers.missile.locked</td><td>orbit_room_2, start_gold_1, orbit_room_1</td></tr><tr><td>슬로워 해금</td><td>slower_unlock</td><td>슬롯에 슬로워 등장</td><td>1.0</td><td>= false</td><td>slot.towers.slower.locked</td><td>start_gold_1, orbit_room_1, orbit_room_2</td></tr><tr><td>시작 골드</td><td>start_gold_1</td><td>스테이지 시작 골드 증가</td><td>1.0</td><td>+30</td><td>gold.start</td><td>root, missile_unlock, slower_unlock</td></tr><tr><td>시작 골드</td><td>start_gold_2</td><td>스테이지 시작 골드 증가</td><td>5.0</td><td>+5</td><td>gold.start</td><td></td></tr><tr><td>타워 슬롯</td><td>tower_slots_1</td><td>최대 타워 수 증가</td><td>2.0</td><td>+1</td><td>slot.max_towers</td><td>orbit_room_2</td></tr><tr><td>타워 슬롯</td><td>tower_slots_2</td><td>최대 타워 수 증가</td><td>5.0</td><td>+1</td><td>slot.max_towers</td><td></td></tr><tr><td>타워 슬롯</td><td>tower_slots_3</td><td>최대 타워 수 증가</td><td>5.0</td><td>+1</td><td>slot.max_towers</td><td></td></tr><tr><td>궤도 여유</td><td>orbit_room_1</td><td>포화 상한 증가</td><td>1.0</td><td>300</td><td>orbit_cap</td><td>root, missile_unlock, slower_unlock</td></tr><tr><td>궤도 여유</td><td>orbit_room_2</td><td>포화 상한 증가</td><td>2.0</td><td>1000</td><td>orbit_cap</td><td>missile_unlock, slower_unlock, tower_slots_1</td></tr><tr><td>궤도 여유</td><td>orbit_room_3</td><td>포화 상한 증가</td><td>5.0</td><td>3000</td><td>orbit_cap</td><td></td></tr><tr><td>궤도 여유</td><td>orbit_room_4</td><td>포화 상한 증가</td><td>5.0</td><td>10000</td><td>orbit_cap</td><td></td></tr><tr><td>궤도 여유</td><td>orbit_room_5</td><td>포화 상한 증가</td><td>5.0</td><td>30000</td><td>orbit_cap</td><td></td></tr></tbody></table></div>
+<h2>전부 보유했을 때 config</h2>
+<div class="wrap"><table class="plain"><thead><tr><th>config 경로</th><th>기본</th><th>전부 보유</th></tr></thead><tbody><tr><td>slot.towers.missile.locked</td><td>true</td><td>false</td></tr><tr><td>slot.towers.slower.locked</td><td>true</td><td>false</td></tr><tr><td>gold.start</td><td>30</td><td>65</td></tr><tr><td>slot.max_towers</td><td>2</td><td>5</td></tr><tr><td>orbit_cap</td><td>30</td><td>30000</td></tr></tbody></table></div>
+</main><script>
+
+const CURRENT = document.querySelector('nav.tabs a[aria-current]');
+const TABS = CURRENT ? [...CURRENT.parentElement.querySelectorAll('a')] : [];
+document.addEventListener('keydown', (e) => {
+  if (e.altKey || e.metaKey || e.ctrlKey || e.target.closest('input, select, textarea, button')) return;
+  const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+  const next = TABS[TABS.indexOf(CURRENT) + step];
+  if (step !== 0 && next) location.href = next.href;
+});
+
+</script></body></html>

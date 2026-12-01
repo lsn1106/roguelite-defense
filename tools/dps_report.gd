@@ -6,7 +6,7 @@ extends RefCounted
 ## config. Heat colors share one scale across tower pages so they compare.
 ## data = {scenarios: [{id, name, desc}], kinds: [{id, name, rows: [{label, group, values, stale?}]}],
 ##         combos: [{label, values, singles, stale?}],
-##         stages: [{number, name, window, segment_seconds, sweep, cap, demand: [{segment, count, big, dps}],
+##         stages: [{number, name, cap, demand: [{segment, count, big, dps, spawn, clear}],
 ##                   checks?: {slots, win: [check row], lose: [check row]}}]};
 ## check row = {label, values: {rate, left, over, dps, won, time} (its stage replay), stale?};
 ## values / singles = {scenario id: {endless, base}}.
@@ -23,6 +23,7 @@ const SPEC_COLUMNS := [
 	["splash_radius", "폭발 반경", "%.1f"], ["speed_mult", "비행 속도", "×%.2f"], ["patch_blast_mult", "연쇄 폭발 피해", "폭발의 ×%.2f", true],
 	["patch_slow_pct", "속도 감쇠", "%.0f%%", true], ["patch_seconds", "켜짐 시간", "%.1f초", true], ["patch_lines", "선 수", "%.0f", true],
 	["pierce_bonus", "견인 추가 관통", "+%.0f", true], ["hold_seconds", "견인 시간", "%.1f초", true],
+	["jitter", "흩어짐(+는 적 진행 방향)", "%+.0f°~%+.0f°"],
 ]
 const SYNERGY_BAND := 0.05  # ratios within ±5% of the towers alone read as neutral
 const STALE_TAG := " <span class=\"stale\" title=\"측정 뒤 config가 바뀜. 이 그룹을 다시 측정할 것\">오래됨</span>"
@@ -92,7 +93,7 @@ static func specialty(combo: Dictionary, scenarios: Array) -> Dictionary:
 static func tower_html(data: Dictionary, kind: Dictionary) -> String:
 	var all_rows: Array = data.kinds.reduce(func(rows, k): return rows + k.rows, [])
 	var root := _tree(kind.rows)
-	return _page(data, tower_file(kind.id), "%s · DPS" % kind.name, "\n".join([
+	return page(data, tower_file(kind.id), "%s · DPS" % kind.name, "\n".join([
 		"<h1>%s</h1>" % kind.name,
 		"<div class=\"tree\" data-kind=\"%s\"><ul>%s</ul></div>" % [kind.id, _tree_html(root, kind.get("concepts", {}), kind.get("strategies", {}), data.get("enemy_names", {}), kind.get("ranges", {}))],
 		"<h2>DPS</h2>",
@@ -135,10 +136,16 @@ static func _spec_table(rows: Array) -> String:
 	for row in specced:
 		body += "<tr%s><th%s>%s</th>" % [_tree_attrs(row), _indent(row), row.label]
 		for col in columns:
-			var value := float(row.spec.get(col[0], 0.0))
-			body += "<td>%s</td>" % ("—" if col.size() > 3 and value == 0.0 else col[2] % value)
+			body += "<td>%s</td>" % spec_text(col, row.spec.get(col[0], 0.0))
 		body += "</tr>"
 	return "<div class=\"wrap\"><table class=\"plain num\"><thead>%s</thead><tbody>%s</tbody></table></div>" % [head, body]
+
+
+## One 제원 cell: `col` = a SPEC_COLUMNS entry; ranges ([min, max]) fill both slots of its format.
+static func spec_text(col: Array, value: Variant) -> String:
+	if typeof(value) == TYPE_ARRAY:
+		return col[2] % value
+	return "—" if col.size() > 3 and float(value) == 0.0 else col[2] % float(value)
 
 
 static func _depth(row: Dictionary) -> int:
@@ -155,35 +162,35 @@ static func _indent(row: Dictionary) -> String:
 
 ## One stage: what its segment demand means, a chart against the combos' DPS and the table.
 static func stage_html(data: Dictionary, stage: Dictionary) -> String:
-	var window := float(stage.window)
 	var explain := [
 		"<h2>구간 요구 DPS란</h2><ul class=\"explain\">",
-		"<li><b>요구 DPS</b> = 그 구간에 스폰되는 적 체력 합 ÷ 스폰 시간(구간 %d초 중 앞 %d초).</li>" % [roundi(float(stage.segment_seconds)), roundi(window)],
+		"<li><b>요구 DPS</b> = 그 구간에 스폰되는 적 체력 합 ÷ 그 구간 스폰 시간(표의 스폰 열, 구간마다 다르다). 스폰이 끝나면 정리 시간이 지나고 다음 구간이 시작된다.</li>",
 		"<li>타워가 이만큼 깎으면 적이 나오는 속도만큼 처리해 궤도에 쌓이지 않는다. 모자라면 적이 쌓이고, 궤도 상한(기본 %d, 성도로 늘림)에 닿으면 실패.</li>" % int(stage.cap),
-		"<li>구간의 남은 %d초와 마지막 구간 뒤 정리 시간 %d초 동안 쌓인 적을 처리할 수 있어서, 조금 모자라도 버틸 수 있다.</li>" % [roundi(float(stage.segment_seconds) - window), roundi(float(stage.sweep))],
-		"<li>적 수는 시드 1의 스폰 계획 기준. 대형 수는 시드마다 조금 다르다.</li>",
+		"<li>구간마다 정리 시간 동안 쌓인 적을 처리할 수 있어서, 조금 모자라도 버틸 수 있다. 마지막 구간의 정리 시간 %d초는 스테이지 시간 제한이다(그때까지 다 못 잡으면 실패).</li>" % roundi(float(stage.demand.back().clear)),
 		"<li>가로선은 아래 두 표의 조합 중 마지막 구간 재생에서 가장 센 4개의 DPS(깎은 체력 ÷ 스폰 시간). 곡선이 가로선 위로 올라가는 구간부터 그 조합은 쌓이기 시작한다.</li></ul>",
 	]
-	return _page(data, stage_file(int(stage.number)), "%s · 요구 DPS" % stage.name, "\n".join([
+	return page(data, stage_file(int(stage.number)), "%s · 요구 DPS" % stage.name, "\n".join([
 		"<h1>%s · 구간 요구 DPS</h1>" % stage.name,
 		"<svg id=\"chart\" viewBox=\"0 0 720 320\" role=\"img\" aria-label=\"구간 요구 DPS\"></svg>",
 		_demand_table(stage.demand),
 		_checks_section(stage.get("checks", {})),
 		_enemy_table(stage.get("enemies", [])),
+		_spawn_section(stage.get("spawns", []), data.get("enemy_names", {})),
 		_economy_section(stage.get("economy", {})),
 		"\n".join(explain),
 	]), "const DATA = %s;" % JSON.stringify(_chart_data(stage.get("checks", {}), stage.demand)), _CHART_JS)
 
 
-static func _page(data: Dictionary, file: String, title: String, body: String, data_js: String, js: String) -> String:
+static func page(data: Dictionary, file: String, title: String, body: String, data_js: String, js: String) -> String:
 	return "<!doctype html>\n<html lang=\"ko\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>%s</title><style>%s</style></head><body><main>\n%s\n%s\n</main><script>%s\n%s\n%s</script></body></html>\n" % [title, _css(), _tabs(data, file), body, data_js, _TABS_JS, js]
 
 
-## Two rows of tabs: towers (combos, each kind) and stages; the page in `current` is marked.
+## Rows of tabs: towers (each kind), stages and the 성도; the page in `current` is marked.
 static func _tabs(data: Dictionary, current: String) -> String:
 	var towers: Array = data.kinds.map(func(k): return {"file": tower_file(k.id), "name": k.name})
 	var stages: Array = data.stages.map(func(st): return {"file": stage_file(int(st.number)), "name": st.name})
-	return "<nav class=\"tabs\">%s%s</nav>" % [_tab_row("타워", towers, current, "<span class=\"hint\">← → 로 이동</span>"), _tab_row("스테이지", stages, current, "")]
+	var meta := [{"file": MetaReport.FILE, "name": "성도"}]
+	return "<nav class=\"tabs\">%s%s%s</nav>" % [_tab_row("타워", towers, current, "<span class=\"hint\">← → 로 이동</span>"), _tab_row("스테이지", stages, current, ""), _tab_row("성도", meta, current, "")]
 
 
 static func _tab_row(label: String, tabs: Array, current: String, tail: String) -> String:
@@ -303,8 +310,8 @@ static func _economy_section(economy: Dictionary) -> String:
 		"<ul class=\"explain\">",
 		"<li><b>골드</b> = 그 구간 적을 다 잡았을 때의 처치 예산 + 구간 정리 보너스 + 엘리트 같은 종류별 보상. 시작 골드 %d는 1구간 스핀에 들어간다(성도 강화 전).</li>" % int(economy.start),
 		"<li><b>스핀</b> = 남은 골드까지 합쳐 ÷ 스핀 비용 %d. 남는 골드는 다음 구간으로 넘어간다.</li>" % int(economy.cost),
-		"<li><b>당첨</b> = 얻는 타워 수. 릴(지금 config 그대로, 타워 %d종 + 조커)에서 N종만 당첨되고 나머지는 X일 때(N종은 config 순서로 앞에서부터), 스핀 × 스핀당 평균 + 넛지 × 넛지당 평균(%s). 넛지는 적립분이 있으면 스핀마다 1번, 그 스핀에서 평균이 가장 높은 열에 쓴다고 본다. 스핀당 평균은 줄마다 당첨 확률을 더한 정확한 값(8줄 × (타워마다 (p+조커)³ − 조커³ + 조커³ × 종류 수)), 넛지당 평균은 판을 여러 개 뽑아(슬롯머신 코드 그대로) 열마다 새 칸의 기댓값을 계산한 값. 타워 수 상한(슬롯 잠김)은 넣지 않았다.</li>" % [odds.size(), rates],
-		"<li><b>별가루</b> = 처치 예산 + 정리 보너스 + 종류별 보상(스테이지 보상 배율 적용)의 누적. 스테이지 클리어 보너스는 따로.</li></ul>",
+		"<li><b>당첨</b> = 얻는 타워 수. 릴(지금 config 그대로, 타워 %d종 + 조커)에서 N종만 당첨되고 나머지는 X일 때(N종은 config 순서로 앞에서부터, X 무게 합은 최대 max_x_weight), 스핀 × 스핀당 평균 + 넛지 × 넛지당 평균(%s). 넛지는 적립분이 있으면 스핀마다 1번, 그 스핀에서 평균이 가장 높은 열에 쓴다고 본다. 스핀당 평균은 줄마다 당첨 확률을 더한 정확한 값(8줄 × (타워마다 (p+조커)³ − 조커³ + 조커³ × 종류 수)), 넛지당 평균은 판을 여러 개 뽑아(슬롯머신 코드 그대로) 열마다 새 칸의 기댓값을 계산한 값(넛지한 열을 지나는 6줄만 판정). 타워 수 상한(슬롯 잠김)은 넣지 않았다.</li>" % [odds.size(), rates],
+		"<li><b>별가루</b> = 처음 깰 때 받는 누적: 구간을 처음 넘긴 보상 + 적 종류별 첫 처치 보상. 마지막 구간은 구간 보상 대신 스테이지 클리어 보너스. 다시 하면 이미 받은 것은 안 준다.</li></ul>",
 	])
 
 
@@ -339,9 +346,34 @@ static func _check_table(rows: Array, meant_to_win: bool) -> String:
 	return "<div class=\"wrap\"><table class=\"plain num\"><thead><tr><th>구성</th><th>처리율</th><th>결과</th><th>남은 적</th><th>시간</th></tr></thead><tbody>%s</tbody></table></div>" % "".join(body)
 
 
+## Per segment, one row per spawner: its track, count, group size and enemies (as the game spawns them).
+static func _spawn_section(spawns: Array, names: Dictionary) -> String:
+	if spawns.is_empty():
+		return ""
+	var rows: Array = []
+	for i in spawns.size():
+		for k in spawns[i].size():
+			var row: Dictionary = spawns[i][k]
+			var types: Array = names.keys().filter(func(type): return row.enemies.has(type))  # config order
+			types.append_array(row.enemies.keys().filter(func(type): return not names.has(type)))
+			var enemies := " · ".join(types.map(func(type): return "%s %d" % [names.get(type, type), int(row.enemies[type])]))
+			rows.append("<tr%s><td>%s</td><td>%s</td><td>%s</td><td>%d</td><td>%s</td><td>%s</td></tr>" % [
+				" class=\"first\"" if k == 0 else "", str(i + 1) if k == 0 else "", row.spawner, row.track, int(row.count), group_text(row.group), enemies])
+	return "\n".join([
+		"<h2>스폰 계획</h2>",
+		"<p class=\"note\">config 그대로 게임이 쓰는 스폰 계획. 적 수와 구성은 매 판 같고, 나오는 순서와 타이밍만 판마다 다르다. 묶음 = 한 번에 연달아 나오는 적 수.</p>",
+		"<div class=\"wrap\"><table class=\"plain\"><thead><tr><th>구간</th><th>스포너</th><th>궤도</th><th>수</th><th>묶음</th><th>적</th></tr></thead><tbody>%s</tbody></table></div>" % "".join(rows),
+	])
+
+
+## "3" for a fixed group size, "4~7" for a range.
+static func group_text(group: Array) -> String:
+	return str(int(group[0])) if int(group[0]) == int(group[1]) else "%d~%d" % [int(group[0]), int(group[1])]
+
+
 static func _demand_table(demand: Array) -> String:
-	var rows := demand.map(func(d): return "<tr><td>%d</td><td>%d</td><td>%d</td><td>%d</td></tr>" % [d.segment, d.count, d.big, roundi(float(d.dps))])
-	return "<div class=\"wrap\"><table class=\"plain num\"><thead><tr><th>구간</th><th>적 수</th><th>대형</th><th>요구 DPS</th></tr></thead><tbody>%s</tbody></table></div>" % "".join(rows)
+	var rows := demand.map(func(d): return "<tr><td>%d</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td></tr>" % [d.segment, roundi(float(d.spawn)), roundi(float(d.clear)), d.count, d.big, roundi(float(d.dps))])
+	return "<div class=\"wrap\"><table class=\"plain num\"><thead><tr><th>구간</th><th>스폰</th><th>정리</th><th>적 수</th><th>대형</th><th>요구 DPS</th></tr></thead><tbody>%s</tbody></table></div>" % "".join(rows)
 
 
 ## Demand per segment and each checked combo's DPS in this stage's last-segment replay.
@@ -364,7 +396,7 @@ h1 { font-size:22px; margin:0 0 8px; } h2 { font-size:17px; margin:28px 0 8px; }
 .wrap { overflow-x:auto; }
 table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
 th, td { padding:5px 10px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
-th:first-child, table.plain td { text-align:left; }
+th:first-child, table.plain td, table.plain:not(.num) th { text-align:left; }
 table.num td { text-align:right; }
 thead th { position:sticky; top:0; background:var(--bg); }
 th.group { text-align:center; border-bottom:1px solid var(--muted); position:relative; }
@@ -401,6 +433,9 @@ a { color:inherit; }
 h3 { font-size:15px; margin:18px 0 6px; }
 .tree.filtered button:not(.lit) { opacity:.4; } ul.explain { padding-left:20px; color:var(--fg); } ul.explain li { margin:4px 0; }
 svg { width:100%; max-width:720px; height:auto; display:block; margin:8px 0; }
+svg.meta { max-width:none; } svg .meta-link { stroke:var(--muted); stroke-width:2; }
+svg .meta-node rect { fill:var(--bg); stroke:var(--fg); stroke-width:1.5; } svg .meta-node.root rect { stroke:var(--up); stroke-width:2.5; }
+svg .meta-node text.name { fill:var(--fg); font-size:12px; font-weight:600; }
 svg text { fill:var(--muted); font-size:11px; } svg .axis { stroke:var(--line); } svg .demand { stroke:var(--demand); fill:none; stroke-width:2.5; }
 """
 

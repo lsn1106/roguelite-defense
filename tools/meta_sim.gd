@@ -1,7 +1,8 @@
 extends SceneTree
-## Meta progression simulation on expected shards. Step n: buy 성도 nodes (cheapest first) with the shards
-## the previous steps earned on average, play stage 1 with the same META_SEEDS seeds, record the clear rate
-## and add the mean shards earned. One table, one column group per tech combo.
+## Meta progression simulation on expected shards. Step n: buy 성도 nodes (in tree order) with the shards
+## the previous steps earned on average, play stage 1 with the same META_SEEDS seeds (shards only for firsts
+## the earlier steps have not claimed), record the clear rate and bank the best run's record and the mean
+## shards. One table, one column group per tech combo.
 ## In a run the bot spins whenever it can, fuses its weakest tower into the strongest of its kind while the
 ## slot is locked, picks the combo's techs and skips a segment as soon as it may.
 ## Usage: Godot --headless --path . --script res://tools/meta_sim.gd
@@ -39,28 +40,32 @@ func _progress(base: Dictionary, tree: Dictionary, techs: Array, steps: int, see
 	var rows: Array = []
 	var last := {}
 	for n in steps:
-		meta = MetaTree.buy_cheapest(meta, tree)
-		if last.is_empty() or last.levels != meta.levels:  # same seeds every step: same levels, same result
-			last = _play_seeds(MetaTree.apply(base, tree, meta), techs, seeds).merged({"levels": meta.levels, "nodes": _total_levels(meta)})
+		meta = MetaTree.buy_in_order(meta, tree)
+		last = _play_seeds(MetaTree.apply(base, tree, meta), techs, seeds, MetaState.claimed(meta, STAGE, base.stages[STAGE].segments.size()))
+		last = last.merged({"nodes": _total_levels(meta)})
 		rows.append(last)
-		meta = meta.merged({"shards": int(meta.shards) + roundi(last.shards)}, true)
+		meta = MetaState.after_run(meta, last.best.merged({"shards": roundi(last.shards)}, true))
 	return rows
 
 
-## Plays seeds 1..`seeds` (the same every step, so steps differ only by the 성도): mean segment, clear %, mean shards.
-func _play_seeds(cfg: Dictionary, techs: Array, seeds: int) -> Dictionary:
+## Plays seeds 1..`seeds` (the same every step, so steps differ only by the 성도 and the claimed firsts):
+## mean segment, clear %, mean shards and the furthest run's summary (`best`).
+func _play_seeds(cfg: Dictionary, techs: Array, seeds: int, claimed: Dictionary) -> Dictionary:
 	var segments := 0.0
 	var clears := 0
 	var shards := 0.0
+	var best := {}
 	for k in seeds:
-		var run := StageRun.new(cfg, STAGE, k + 1)
+		var run := StageRun.new(cfg, STAGE, k + 1, null, claimed)
 		var summary := _play(run, techs)
 		segments += summary.segment
 		clears += 1 if summary.cleared else 0
 		shards += float(summary.shards)
+		if best.is_empty() or int(summary.segment) > int(best.segment) or summary.cleared:
+			best = summary
 		if OS.get_environment("META_VERBOSE") != "":
 			print("%s seed %d: segment %d %s · %s" % [",".join(techs), k + 1, summary.segment, summary.reason, _towers_text(run)])
-	return {"segment": segments / seeds, "clear_pct": roundi(100.0 * clears / seeds), "shards": shards / seeds}
+	return {"segment": segments / seeds, "clear_pct": roundi(100.0 * clears / seeds), "shards": shards / seeds, "best": best}
 
 
 func _play(run: StageRun, techs: Array) -> Dictionary:

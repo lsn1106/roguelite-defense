@@ -1,36 +1,41 @@
 class_name RunHarvest
 extends RefCounted
-## 수확 tally for one stage run: shards (meta currency, banked when the run ends) and gold (spent
-## in-run on spins). Kills share a per-segment budget: each kill drops gold / shards with a chance of
-## budget / segment size, so a segment pays about the same however many enemies it has. Enemy types with a
-## `bounty` ({gold, shards}) pay it on top. Clearing a segment and the stage clear pay fixed bonuses.
+## 수확 tally for one stage run: gold (spent in-run on spins) and shards (meta currency, banked when the
+## run ends). Kills share a per-segment gold budget: each kill drops gold with a chance of budget / segment
+## size, so a segment pays about the same however many enemies it has; enemy types with a `bounty.gold` pay it
+## on top, and emptying the orbit pays a gold bonus. Shards come only from firsts, each paid once ever:
+## passing a segment (`segments[].shards`; the last one is not passed but cleared), the first kill of an enemy type (`first_kill_shards`) and the
+## stage clear (`clear_bonus`). `claimed` (MetaState.claimed) is what earlier runs already got. While the stage
+## is not cleared, entering the best segment reached so far pays its shards again (once a run), so a player
+## stuck there still earns a little.
 ## Drops use their own seeded stream.
 
 var shards := 0.0
 var gold := 0.0
 var kills := 0
+var first_kills: Array = []  # enemy types first killed in this run
 
 var _gold_cfg: Dictionary
-var _shards_cfg: Dictionary
-var _reward_mult: float
 var _enemies: Dictionary
-var _clear_bonus: float
+var _stage: Dictionary
+var _claimed: Dictionary
+var _passed: Array = []  # segment indices paid in this run
+var _repeated := false  # the best segment's repeat was paid in this run
 var _segment_size := 1
 var _rng := RandomNumberGenerator.new()
 
 
-## `cfg` = the run config (gold, shards, enemies sections); `stage` = the stage being played.
-func _init(cfg: Dictionary, stage: Dictionary, rng_seed: int) -> void:
+## `cfg` = the run config (gold and enemies sections); `stage` = the stage being played.
+func _init(cfg: Dictionary, stage: Dictionary, rng_seed: int, claimed := {}) -> void:
 	_gold_cfg = cfg.gold
-	_shards_cfg = cfg.shards
-	_reward_mult = float(stage.reward_mult)
 	_enemies = cfg.enemies
-	_clear_bonus = float(stage.clear_bonus)
+	_stage = stage
+	_claimed = {"segments": 0, "cleared": false, "first_kills": [], "best": 0}.merged(claimed, true)
 	_rng.seed = rng_seed
 	gold = float(cfg.gold.start)
 
 
-## Enemies in the segment being played: the kill budgets are spread over them.
+## Enemies in the segment being played: the kill budget is spread over them.
 func set_segment_size(size: int) -> void:
 	_segment_size = maxi(1, size)
 
@@ -40,28 +45,40 @@ func gold_chance() -> float:
 	return float(_gold_cfg.kill_budget) / _segment_size
 
 
-## Expected shards per kill. Cursor kills pay a bonus so the hero attack stays worth using.
-func shard_chance(by_cursor: bool) -> float:
-	var bonus := 1.0 + float(_shards_cfg.cursor_bonus) if by_cursor else 1.0
-	return float(_shards_cfg.kill_budget) * float(_shards_cfg.gain_mult) * bonus * _reward_mult / _segment_size
-
-
 func on_kill(enemy: Enemy) -> void:
 	kills += 1
 	gold += _drop(gold_chance())
-	shards += _drop(shard_chance(enemy.killed_by_cursor))
-	var bounty: Dictionary = _enemies.get(enemy.type, {}).get("bounty", {})
-	gold += float(bounty.get("gold", 0.0))
-	shards += float(bounty.get("shards", 0.0)) * float(_shards_cfg.gain_mult) * _reward_mult
+	var info: Dictionary = _enemies.get(enemy.type, {})
+	gold += float(info.get("bounty", {}).get("gold", 0.0))
+	if info.has("first_kill_shards") and not first_kills.has(enemy.type) and not _claimed.first_kills.has(enemy.type):
+		first_kills.append(enemy.type)
+		shards += float(info.first_kill_shards)
 
 
+## The orbit emptied after the segment spawned everything.
 func on_segment_clear() -> void:
 	gold += float(_gold_cfg.segment_bonus)
-	shards += float(_shards_cfg.segment_bonus) * _reward_mult
+
+
+## Segment `index` (0-based) starts: the best segment reached before (stage not cleared) pays a repeat.
+func on_segment_reach(index: int) -> void:
+	if _claimed.cleared or _repeated or index != int(_claimed.best) - 1 or index >= _stage.segments.size():
+		return
+	_repeated = true
+	shards += float(_stage.segments[index].get("shards", 0.0))
+
+
+## Segment `index` (0-based) is over and the run goes on to the next one.
+func on_segment_pass(index: int) -> void:
+	if index < int(_claimed.segments) or _passed.has(index) or index >= _stage.segments.size():
+		return
+	_passed.append(index)
+	shards += float(_stage.segments[index].get("shards", 0.0))
 
 
 func on_clear() -> void:
-	shards += _clear_bonus
+	if not _claimed.cleared:
+		shards += float(_stage.clear_bonus)
 
 
 ## Adds gold from other sources than kills (e.g. gold mines).

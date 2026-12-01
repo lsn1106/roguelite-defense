@@ -59,7 +59,7 @@ Godot 4.7로 프로젝트 열고 F5, 또는:
 
 모든 수치는 `data/config.json`. `seed`가 0이면 매 런 랜덤.
 궤도: `orbit.pull_floor`(끌어당김 하한 배율), `return_speed`(당겨진 적의 복귀 속도), `lane`/`wobble`/`wobble_speed`(지터).
-스테이지는 `stages` (적 종류, 구간별 적 수, 체력·보상 배율, 클리어 보너스). 구간 길이 `segment_seconds`.
+스테이지는 `stages` (적 종류, 구간별 적 수, 체력·보상 배율, 클리어 보너스). 구간 시간은 구간마다 `spawn_seconds`(스폰)와 `clear_seconds`(정리, 마지막 구간은 제한시간).
 성도 노드는 `data/meta_tree.json` (효과 = config 경로에 mult/add/set, `requires`로 선행 노드). 슬롯은 `slot`(스핀 비용 `cost`, 최대 타워 수 `max_towers`, 조커 비중 `joker_weight`, 타워 종류별 `towers.<kind>`: 등장 비중 `weight`, 능력 `abilities`, 공격 방식 `attack`, 배율·사거리 등), 골드 `gold`.
 `cards_enabled`를 켜면 런 안 카드 선택(레벨업)이 돌아온다(이번 버전은 꺼둠).
 
@@ -72,7 +72,7 @@ $G --headless --path . --script res://tests/run_tests.gd         # 단위 + 스�
 $G --headless --path . --script res://tools/balance_sim.gd       # (카드 모드 전용) 전략 × 커서 모드별 승률
 SIM_QUICK=1 $G --headless --path . --script res://tools/balance_sim.gd  # 빠른 튜닝용 (chase, 시드 6개)
 $G --headless --path . --script res://tools/meta_sim.gd          # 메타 진행: 단계별(기대 별가루로 성도 구매) 조합별 도달 구간·클리어율·노드 수
-$G --headless --path . --script res://tools/dps_bench.gd         # 타워·레벨·테크·조합별 DPS 표와 구간 요구 DPS (plan/balancing.md)
+$G --headless --path . --script res://tools/dps_bench.gd         # 타워·레벨·테크·조합별 DPS 표와 구간 요구 DPS (plan/balancing.md), 성도 탭(meta.html)
 DPS_ONLY=gun $G --headless --path . --script res://tools/dps_bench.gd  # 그 그룹만 다시 측정 (missile, combos, stages, 쉼표로 여러 개, report = 페이지만)
 $G --path . res://scenes/main.tscn                               # 메타 없이 단일 런(디버그, R 재시작)
 ```

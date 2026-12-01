@@ -76,7 +76,8 @@ func start_run() -> void:
 		stage_run.abandon()
 	var cfg: Dictionary = Config.data if meta_tree.is_empty() else MetaTree.apply(Config.data, meta_tree, meta)
 	var run_seed := int(cfg.seed) if int(cfg.seed) != 0 else randi()
-	stage_run = StageRun.new(cfg, stage_index, run_seed, _logger if logging_enabled else null)
+	var claimed := MetaState.claimed(meta, stage_index, cfg.stages[stage_index].segments.size()) if is_meta_run else {}
+	stage_run = StageRun.new(cfg, stage_index, run_seed, _logger if logging_enabled else null, claimed)
 	effects = []
 	is_paused = false
 	_picker.hide()

@@ -69,16 +69,34 @@ func _test_nudge_grid() -> void:
 	t.check(nudged == ["a", "z", "c", "d", "b", "f", "g", "e", "i"], "nudge drops a column one cell and draws its new top")
 	t.check(grid[1] == "b", "nudge returns a new grid")
 	t.check(SlotMachine.nudged(grid, 1, "z") == nudged, "nudged drops a column with a given new top")
+	var left_won := ["gun", "a", "b", "gun", "c", "d", "gun", "e", "f"]  # column 1 (cells 1, 4, 7) wins
+	t.check(SlotMachine.nudge_wins(left_won, 1, JOKER, TOWERS).is_empty(), "nudging another column does not pay the unmoved winning column again")
+	var nudged_in := SlotMachine.nudged(["gun", "x", "y", "gun", "z", "w", "q", "v", "u"], 0, "gun")
+	var paid := SlotMachine.nudge_wins(nudged_in, 0, JOKER, TOWERS)
+	t.check(paid.size() == 1 and paid[0].line == 3, "nudging a column into a winning line pays it")
+	t.check(SlotMachine.lines_through(0) == [0, 1, 2, 3, 6, 7] and SlotMachine.lines_through(1) == [0, 1, 2, 4, 6, 7], "a column's lines: every row, the column itself and both diagonals")
 
 
 func _test_reels() -> void:
 	var slot: Dictionary = t.load_config().slot
 	t.check(float(slot.towers.mine.weight) == 0.0, "the gold mine is off the reels for now")
-	var total := float(slot.joker_weight)
-	for kind in slot.towers:
-		total += float(slot.towers[kind].weight)
-	var gun_cell := float(slot.towers.gun.weight) / total
-	t.check(gun_cell > 0.14 and gun_cell < 0.17, "a cell shows the gun about 1 in 6 (got %.3f)" % gun_cell)
+	var all := SlotMachine.reel_weights(slot, slot.towers.keys())
+	var gun_cell := float(all.gun) / _sum(all)
+	t.check(gun_cell > 0.14 and gun_cell < 0.17, "with every tower playable a cell shows the gun about 1 in 6 (got %.3f)" % gun_cell)
+	var cap := float(slot.max_x_weight)
+	var gun_only := SlotMachine.reel_weights(slot, ["gun"])
+	t.check(is_equal_approx(_sum(gun_only) - float(gun_only.gun) - float(gun_only[slot.joker]), cap), "towers that cannot win (X) weigh %s together at most" % cap)
+	t.check(float(gun_only.gun) == float(slot.towers.gun.weight) and float(gun_only[slot.joker]) == float(slot.joker_weight), "playable towers and the joker keep their weights")
+	t.check(float(gun_only.mine) == 0.0 and gun_only.has("missile"), "X cells still show the locked kinds; zero weights stay zero")
+	var two := SlotMachine.reel_weights(slot, ["gun", "missile"])
+	t.check(is_equal_approx(_sum(two) - 2.0 - float(slot.joker_weight), cap), "unlocking a tower adds its weight; X stays at the cap")
+	var many: Array = slot.towers.keys().filter(func(k): return k != "laser")
+	var one_x := SlotMachine.reel_weights(slot, many)
+	t.check(float(one_x.laser) == float(slot.towers.laser.weight), "X under the cap keeps its weight")
+
+
+func _sum(weights: Dictionary) -> float:
+	return weights.values().reduce(func(sum, w): return sum + float(w), 0.0)
 
 
 func _test_tower_ranges() -> void:

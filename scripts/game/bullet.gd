@@ -27,7 +27,7 @@ var _held := 0.0  # seconds held by tractor missiles so far
 var _is_free := false  # held this step: travel spends no distance
 var _held_speed_mult := 1.0  # speed factor of this held step
 var _is_caught := false  # ever held by a tractor missile (its pierce bonus is given once)
-var _passed: Array[int] = []  # instance ids of enemies already pierced
+var _passed: Array[Enemy] = []  # enemies already pierced; held, so their swarm handles stay the same objects
 var _orbit: Orbit = null
 var _ride_angle := 0.0
 var _ride_hit_radius := HIT_RADIUS
@@ -41,6 +41,15 @@ var _ride_left := 0.0
 static func aim_point(target_position: Vector2, target_velocity: Vector2, flight_speed: float, lead: float) -> Vector2:
 	var flight_time := target_position.length() / flight_speed
 	return target_position + target_velocity * flight_time * lead
+
+
+## `aim` turned by a random angle in [`min_deg`, `max_deg`]; positive turns toward `velocity` (the target's
+## motion), or counter-clockwise when it stands still.
+static func scattered(aim: Vector2, velocity: Vector2, min_deg: float, max_deg: float, rng: RandomNumberGenerator) -> Vector2:
+	if min_deg == 0.0 and max_deg == 0.0:
+		return aim
+	var toward := -1.0 if aim.cross(velocity) < 0.0 else 1.0
+	return aim.rotated(deg_to_rad(rng.randf_range(min_deg, max_deg)) * toward)
 
 
 func _init(origin: Vector2, aim: Vector2, hit_damage: float, muzzle_abilities: Array, flight_speed: float, max_distance: float, draw_color: Color, pierce := 0) -> void:
@@ -139,14 +148,14 @@ func _sweep(from: Vector2, to: Vector2, swarm: EnemySwarm, hit_radius: float) ->
 		if hit == null:
 			break
 		var at := Geometry2D.get_closest_point_to_segment(hit.position, cursor, to)
-		if not hit.get_instance_id() in _passed:
+		if not hit in _passed:
 			hits.append(hit)
 			if pierce_left <= 0:
 				position = at
 				is_done = true
 				return hits
 			pierce_left -= 1
-			_passed.append(hit.get_instance_id())
+			_passed.append(hit)
 			if _orbit != null and not is_riding:
 				_start_ride(hit)
 				return hits

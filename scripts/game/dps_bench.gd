@@ -159,21 +159,36 @@ static func measure(cfg: Dictionary, towers: Array, scenario: Dictionary, endles
 	return dealt / seconds
 
 
+## Spawn plan of stage `index` as the game spawns it: per segment, one row per spawner
+## {spawner, track, count, group: [smallest, largest], enemies: {type: n}}.
+static func stage_spawns(cfg: Dictionary, index: int) -> Array:
+	var stage: Dictionary = cfg.stages[index]
+	var planned := WavePlanner.plan(WavePlanner.stage_enemies(cfg.enemies, stage), stage.segments, stage.spawners)
+	return range(planned.size()).map(func(i): return planned[i].keys().map(func(spawner):
+		var enemies: Dictionary = planned[i][spawner]
+		return {"spawner": spawner, "track": stage.spawners[spawner].track, "count": enemies.values().reduce(func(a, n): return a + int(n), 0),
+			"group": WavePlanner.group_range(stage, i, spawner, cfg.get("spawn_group", {})), "enemies": enemies}))
+
+
 ## Spec of each enemy type in stage `index`, in stage order: {name, hp (scaled by the stage), speed, radius,
-## appears ("6구간부터" for drawn types, "6·9·10구간" for fixed ones), last (count in the last segment,
-## seed 1), bounty ("골드 5 · 별가루 5" or ""), desc}.
+## appears ("6구간부터" for drawn types, "6·9·10구간" for fixed ones), last (count in the last
+## segment), bounty ("골드 5 · 첫 처치 별가루 5", the parts it has, or ""), desc}.
 static func stage_enemies(cfg: Dictionary, index: int) -> Array:
 	var stage: Dictionary = cfg.stages[index]
 	var enemies := WavePlanner.stage_enemies(cfg.enemies, stage)
-	var last := WavePlanner.merged(WavePlanner.plan(enemies, stage.segments, 1, stage.spawners).back())
+	var last := WavePlanner.merged(WavePlanner.plan(enemies, stage.segments, stage.spawners).back())
 	return enemies.keys().map(func(type):
 		var enemy: Dictionary = enemies[type]
 		var fixed: Array = range(stage.segments.size()).filter(func(i): return stage.segments[i].get("fixed", {}).has(type))
 		var appears := "%d구간부터" % (int(enemy.get("unlock", 0)) + 1) if float(enemy.get("weight", 0.0)) > 0.0 else "·".join(fixed.map(func(i): return str(i + 1))) + "구간"
-		var bounty: Dictionary = enemy.get("bounty", {})
+		var parts: Array = []
+		if enemy.get("bounty", {}).has("gold"):
+			parts.append("골드 %d" % int(enemy.bounty.gold))
+		if enemy.has("first_kill_shards"):
+			parts.append("첫 처치 별가루 %d" % int(enemy.first_kill_shards))
 		return {"name": enemy.name, "hp": float(enemy.hp) * float(stage.hp_mult), "speed": float(enemy.speed), "radius": float(enemy.radius),
 			"appears": appears, "last": int(last.get(type, 0)), "desc": enemy.get("desc", ""),
-			"bounty": "" if bounty.is_empty() else "골드 %d · 별가루 %d" % [int(bounty.get("gold", 0)), int(bounty.get("shards", 0))]})
+			"bounty": " · ".join(parts)})
 
 
 ## Replays the last segment of stage `stage_index` through StageRun with `towers` (no slot, cursor off,
@@ -193,8 +208,8 @@ static func measure_stage(cfg: Dictionary, towers: Array, stage_index: int, cap:
 	var spawned := 0.0
 	for type in counts:
 		spawned += int(counts[type]) * float(enemies[type].hp) * float(run.stage_info().hp_mult)
-	var window := float(cfg.segment_seconds) * float(cfg.spawn_window_ratio)
-	var sweep := float(cfg.final_sweep_seconds)
+	var window := WavePlanner.spawn_seconds(run.stage_info(), last)
+	var sweep := WavePlanner.clear_seconds(run.stage_info(), last)
 	var snaps := {}
 	var time := 0.0
 	while not run.is_over() and time < window + sweep:

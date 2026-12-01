@@ -1,7 +1,8 @@
 class_name EconomyForecast
 extends RefCounted
 ## Expected income of a stage played to the end, from config (the same rules RunHarvest pays by):
-## a segment killed off pays its kill budget, the clear bonus and each enemy type's `bounty`. Slot wins per
+## a segment killed off pays its gold kill budget, the clear bonus and each enemy type's gold `bounty`;
+## a first playthrough pays the shard firsts. Slot wins per
 ## spin and per nudge are estimated with the real SlotMachine (seeded). Ignores the tower cap (a locked slot
 ## waits for a fusion before it spins again).
 
@@ -11,20 +12,29 @@ static func segment_gold(cfg: Dictionary, counts: Dictionary) -> float:
 	return float(cfg.gold.kill_budget) + float(cfg.gold.segment_bonus) + _bounty(cfg, counts, "gold")
 
 
-## Shards of the same segment (the stage's reward_mult and the shard gain_mult apply as in RunHarvest).
-static func segment_shards(cfg: Dictionary, stage: Dictionary, counts: Dictionary) -> float:
-	var reward := float(stage.reward_mult)
-	var gain := float(cfg.shards.gain_mult)
-	return float(cfg.shards.kill_budget) * gain * reward + float(cfg.shards.segment_bonus) * reward + _bounty(cfg, counts, "shards") * gain * reward
+## Shards per segment of a first playthrough (`planned` = WavePlanner.plan): the segment's own shards (none
+## on the last, which pays the clear bonus instead) and the first kill of each type it brings first.
+static func first_run_shards(cfg: Dictionary, stage: Dictionary, planned: Array) -> Array:
+	var seen := {}
+	var result: Array = []
+	for i in planned.size():
+		var is_last := i == planned.size() - 1
+		var shards := float(stage.clear_bonus) if is_last else float(stage.segments[i].get("shards", 0.0))
+		for type in WavePlanner.merged(planned[i]):
+			if not seen.has(type):
+				seen[type] = true
+				shards += float(cfg.enemies.get(type, {}).get("first_kill_shards", 0.0))
+		result.append(shards)
+	return result
 
 
 ## Mean towers won per spin (`spin`, exact) and per nudge right after it (`nudge`, on the column that pays
-## most on average over the new top symbol; a nudge re-judges the whole grid), when only `towers` can win
+## most on average over the new top symbol; a nudge re-judges the lines through its column), when only `towers` can win
 ## (the other kinds still fill the reels). For the nudge, grids are sampled from the real SlotMachine (seeded).
 static func spin_odds(cfg: Dictionary, towers: Array, samples: int, rng_seed: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = rng_seed
-	var weights := SlotMachine.reel_weights(cfg.slot)
+	var weights := SlotMachine.reel_weights(cfg.slot, towers)
 	var total := 0.0
 	for weight in weights.values():
 		total += float(weight)
@@ -35,7 +45,7 @@ static func spin_odds(cfg: Dictionary, towers: Array, samples: int, rng_seed: in
 		for column in 3:
 			var expected := 0.0
 			for symbol in weights:
-				expected += float(weights[symbol]) / total * SlotMachine.winning_lines(SlotMachine.nudged(grid, column, symbol), cfg.slot.joker, towers).size()
+				expected += float(weights[symbol]) / total * SlotMachine.nudge_wins(SlotMachine.nudged(grid, column, symbol), column, cfg.slot.joker, towers).size()
 			best = maxf(best, expected)
 		nudges += best
 	return {"spin": spin_wins(weights, cfg.slot.joker, towers), "nudge": nudges / samples}

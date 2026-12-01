@@ -59,21 +59,21 @@ func _test_wave_plan() -> void:
 	var stage: Dictionary = cfg.stages[0]
 	t.check(stage.enemies == ["normal", "big", "elite"], "first stage mixes big enemies and elites into the basic ones")
 	var mixed := WavePlanner.stage_enemies(cfg.enemies, stage)
-	t.check(int(mixed.big.unlock) == 5 and is_equal_approx(float(mixed.big.weight), 0.13) and float(cfg.enemies.big.weight) != 0.13, "big enemies unlock in segment 6; the stage's enemy_mix overrides their weight")
-	var mix_plan := WavePlanner.plan(mixed, stage.segments, 3)
+	t.check(int(mixed.big.unlock) == 3 and is_equal_approx(float(mixed.big.weight), 0.13) and float(cfg.enemies.big.weight) != 0.13, "big enemies unlock in segment 4; the stage's enemy_mix overrides their weight")
+	var mix_plan := WavePlanner.plan(mixed, stage.segments)
 	var bigs := 0
 	var late := 0
 	for i in mix_plan.size():
 		var counts := WavePlanner.merged(mix_plan[i])
-		if i < 5:
-			t.check(not counts.has("big"), "no big enemies before segment 6 (segment %d)" % (i + 1))
+		if i < 3:
+			t.check(not counts.has("big"), "no big enemies before segment 4 (segment %d)" % (i + 1))
 			continue
 		bigs += int(counts.get("big", 0))
 		for type in counts:
 			late += int(counts[type])
-	t.check(bigs > 0 and float(bigs) / late > 0.02 and float(bigs) / late < 0.045, "big enemies are ~3%% of segments 6-10 (got %.3f)" % (float(bigs) / late))
+	t.check(bigs > 0 and float(bigs) / late > 0.02 and float(bigs) / late < 0.045, "big enemies are ~3%% of segments 4-10 (got %.3f)" % (float(bigs) / late))
 	var elites: Array = mix_plan.map(func(seg): return int(WavePlanner.merged(seg).get("elite", 0)))
-	t.check(elites == [0, 0, 0, 0, 0, 1, 0, 0, 1, 1], "one elite each in segments 6, 9 and 10 (got %s)" % [elites])
+	t.check(elites == [0, 0, 0, 0, 1, 0, 0, 1, 1], "one elite each in segments 5, 8 and 9 (got %s)" % [elites])
 	t.check(stage.towers == ["gun", "missile", "slower"], "first stage hands out the gun, the missile and the slower")
 	var segments: Array = stage.segments
 	_check_stage_time(cfg, segments)
@@ -84,18 +84,17 @@ func _test_wave_plan() -> void:
 	t.check(_segment_track(stage, segments.size() - 1) > first_track, "later segments use a wider track")
 	for i in segments.size():
 		var spawners: Array = segments[i].spawns.keys()
-		t.check(spawners == (["outer_e", "inner_e"] if i >= 6 else ["inner_e"] if i < 3 else ["outer_e"]) + ["core_e"], "segment %d spawns from %s" % [i + 1, spawners])
+		t.check(spawners == (["outer_e", "inner_e"] if i >= 5 else ["inner_e"] if i < 3 else ["outer_e"]) + ["core_e"], "segment %d spawns from %s" % [i + 1, spawners])
 	t.check(is_equal_approx(float(stage.tracks.core), float(stage.tracks.inner) / 2.0), "the core track is half the inner one")
 	t.check(stage.spawners.core_e.track == "core" and stage.spawners.core_e.enemies == ["normal"] and stage.spawners.core_e.group.map(func(n): return int(n)) == [1, 1], "the core spawner sends basic enemies one at a time")
 	var core_counts: Array = segments.map(func(s): return int(s.spawns.core_e))
 	t.check(core_counts.all(func(n): return n == core_counts[0] and n > 0 and n <= 60), "the core spawner sends a few, the same every segment from the first (got %s)" % [core_counts])
-	var core_plan := WavePlanner.plan(mixed, segments, 3, stage.spawners)
+	var core_plan := WavePlanner.plan(mixed, segments, stage.spawners)
 	t.check(core_plan.all(func(seg): return seg.core_e.keys() == ["normal"]), "the core track gets only basic enemies, even once big ones unlock")
 	var enemies := WavePlanner.stage_enemies(cfg.enemies, stage)
 	t.check(enemies.keys() == stage.enemies, "stage_enemies keeps only the stage's types")
 	var spawns: Array = segments.map(func(s): return s.spawns)
-	var a := WavePlanner.plan(enemies, segments, 42)
-	t.check(a == WavePlanner.plan(enemies, segments, 42), "same seed -> same plan")
+	var a := WavePlanner.plan(enemies, segments)
 	t.check(a.size() == segments.size(), "plan has one entry per stage segment")
 	for i in a.size():
 		t.check(a[i].keys() == spawns[i].keys(), "segment %d plans every spawner it uses" % i)
@@ -110,34 +109,38 @@ func _test_wave_plan() -> void:
 		var unlock := int(enemies[type].unlock)
 		if unlock < a.size():
 			t.check(WavePlanner.merged(a[unlock]).has(type), "%s guaranteed on its unlock segment" % type)
-	var two := WavePlanner.plan({"normal": cfg.enemies.normal}, [{"spawns": {"x": 2, "y": 3}}], 1)
+	var shares := WavePlanner.plan({"normal": {"unlock": 0, "weight": 3}, "big": {"unlock": 0, "weight": 1}}, [{"spawns": {"x": 4}}, {"spawns": {"x": 11}}])
+	t.check(shares[1].x == {"normal": 8, "big": 3}, "counts follow the weights exactly: 11 at 3:1 -> 8.25 / 2.75 -> 8 / 3 (got %s)" % [shares[1].x])
+	t.check(shares[0].x == {"normal": 3, "big": 1}, "a newly unlocked type gets one, the rest split by weight")
+	var two := WavePlanner.plan({"normal": cfg.enemies.normal}, [{"spawns": {"x": 2, "y": 3}}])
 	t.check(WavePlanner.merged(two[0]) == {"normal": 5}, "merged sums a segment's spawners")
 	var types := {"normal": {"unlock": 0, "weight": 1}, "elite": {}}
-	var fixed := WavePlanner.plan(types, [{"spawns": {"x": 5, "y": 2}, "fixed": {"elite": 2}}, {"spawns": {"x": 50}}], 1)
+	var fixed := WavePlanner.plan(types, [{"spawns": {"x": 5, "y": 2}, "fixed": {"elite": 2}}, {"spawns": {"x": 50}}])
 	t.check(fixed[0].x == {"elite": 2, "normal": 3} and fixed[0].y == {"normal": 2}, "a segment's fixed enemies are part of its first spawner's count")
 	t.check(fixed[1].x == {"normal": 50}, "types without a weight appear only where fixed")
-	var picky := WavePlanner.plan({"normal": {"unlock": 0, "weight": 1}, "big": {"unlock": 0, "weight": 1}}, [{"spawns": {"x": 40, "y": 40}}], 1, {"y": {"enemies": ["normal"]}})
+	var picky := WavePlanner.plan({"normal": {"unlock": 0, "weight": 1}, "big": {"unlock": 0, "weight": 1}}, [{"spawns": {"x": 40, "y": 40}}], {"y": {"enemies": ["normal"]}})
 	t.check(picky[0].y == {"normal": 40} and picky[0].x.has("big"), "a spawner that lists its enemies sends only those")
 	for s in cfg.stages:
-		for key in ["name", "enemies", "tracks", "spawners", "segments", "hp_mult", "reward_mult", "clear_bonus"]:
+		for key in ["name", "enemies", "tracks", "spawners", "segments", "hp_mult", "clear_bonus"]:
 			t.check(s.has(key), "stage %s has %s" % [s.get("name", "?"), key])
 		for id in s.spawners:
 			t.check(s.tracks.has(s.spawners[id].track), "stage %s spawner %s rides a defined track" % [s.name, id])
 		for segment in s.segments:
 			t.check(segment.spawns.keys().all(func(id): return s.spawners.has(id)), "stage %s segments spawn from defined spawners" % s.name)
+		t.check(s.segments.slice(0, -1).all(func(segment): return segment.has("shards")), "stage %s segments say what passing them first pays (shards)" % s.name)
+		t.check(not s.segments.back().has("shards"), "stage %s: the last segment pays only the stage clear" % s.name)
 
 
-## Stage time is the balancing backbone: ~20 min = 10 segments of 2 min, everything spawned by ~19.5 min,
-## then a 3 min clear limit; spawns grow from tens to thousands per minute.
+## Stage time is the balancing backbone: 9 segments that spawn for their `spawn_seconds` and then wait their
+## `clear_seconds`, longer as the stage goes on; the last one's clear seconds are the time limit. ~10 min in
+## all; spawns grow from a few per second to thousands per minute.
 func _check_stage_time(cfg: Dictionary, segments: Array) -> void:
-	var seconds := float(cfg.segment_seconds)
-	t.check(segments.size() == 10 and seconds == 120.0, "10 segments of 2 minutes")
-	var last_spawn := seconds * (segments.size() - 1) + seconds * float(cfg.spawn_window_ratio)
-	t.check(last_spawn <= 20.0 * 60.0, "everything spawned by ~19.5 min (got %.1f min)" % (last_spawn / 60.0))
-	t.check(float(cfg.final_sweep_seconds) == 90.0, "90 s to clear after the last spawn")
-	t.check(absf(last_spawn + float(cfg.final_sweep_seconds) - 20.5 * 60.0) <= 30.0, "a full stage takes ~20 min")
-	var per_minute := segments.map(func(s): return float(s.spawns.values().reduce(func(a, n): return a + int(n), 0)) / (seconds / 60.0))
-	t.check(per_minute[0] >= 10.0 and per_minute[0] < 100.0, "the first segment spawns tens per minute (got %.0f)" % per_minute[0])
+	var timing: Array = segments.map(func(s): return [int(s.spawn_seconds), int(s.clear_seconds)])
+	t.check(timing == [[30, 10], [30, 10], [30, 10], [45, 15], [45, 15], [45, 15], [60, 20], [60, 20], [90, 60]], "segments: 3 × 30/10 s, 3 × 45/15 s, 2 × 60/20 s, then 90 s of spawns and 60 s to clear (got %s)" % [timing])
+	var total: float = timing.reduce(func(sum, pair): return sum + pair[0] + pair[1], 0.0)
+	t.check(absf(total - 610.0) < 1.0, "a full stage takes ~10 min (got %.1f min)" % (total / 60.0))
+	var per_minute := segments.map(func(s): return float(s.spawns.values().reduce(func(a, n): return a + int(n), 0)) / (float(s.spawn_seconds) / 60.0))
+	t.check(per_minute[0] >= 10.0 and per_minute[0] < 300.0, "the first segment spawns at most a few per second (got %.0f per minute)" % per_minute[0])
 	t.check(per_minute[-1] >= 1000.0 and per_minute[-1] < 10000.0, "the last segment spawns thousands per minute (got %.0f)" % per_minute[-1])
 	t.check(range(1, per_minute.size()).all(func(i): return per_minute[i] > per_minute[i - 1]), "spawns grow every segment")
 	t.check(range(1, segments.size()).all(func(i): return int(segments[i].group[1]) >= int(segments[i - 1].group[1])), "spawn groups never shrink")
@@ -163,6 +166,10 @@ func _test_spawn_schedule() -> void:
 	var times := grouped.map(func(e): return snappedf(e.time, 0.001))
 	t.check(times == [0.0, 0.2, 0.4, 3.0, 3.2, 3.4, 6.0], "groups of 3, 0.2s apart inside a group, groups spread over the window (got %s)" % [times])
 	var single := WavePlanner.spawn_schedule({"normal": 4}, 8.0, rng, 1, 0.2)
+	var stage := {"segments": [{"spawns": {"a": 1, "b": 1}, "group": [4, 7]}, {"spawns": {"a": 1}}], "spawners": {"a": {}, "b": {"group": [1, 1]}}}
+	t.check(WavePlanner.group_range(stage, 0, "a", {"size": 3}) == [4, 7], "a segment's group size applies to its spawners")
+	t.check(WavePlanner.group_range(stage, 0, "b", {"size": 3}) == [1, 1], "a spawner's own group size wins")
+	t.check(WavePlanner.group_range(stage, 1, "a", {"size": 3}) == [3, 3] and WavePlanner.group_range(stage, 1, "a", {}) == [1, 1], "without either, spawn_group.size (else 1)")
 	var ranged := WavePlanner.spawn_schedule({"normal": 15}, 9.0, rng, 4, 0.2, 7)
 	var sizes := {}
 	for entry in ranged:

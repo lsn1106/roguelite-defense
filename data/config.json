@@ -9,10 +9,8 @@
     "wobble": 5,
     "wobble_speed": 1.5
   },
-  "orbit_cap": 20,
-  "segment_seconds": 120,
+  "orbit_cap": 30,
   "card_choices": 3,
-  "spawn_window_ratio": 0.75,
   "hero": {
     "name": "호버",
     "tower": "gun",
@@ -190,7 +188,8 @@
       "color": "#d0d0d0",
       "unlock": 0,
       "weight": 4,
-      "xp": 1
+      "xp": 1,
+      "first_kill_shards": 1
     },
     "fast": {
       "name": "고속",
@@ -222,26 +221,22 @@
       "speed": 45,
       "radius": 14,
       "color": "#b060e0",
-      "unlock": 5,
+      "unlock": 3,
       "weight": 1,
-      "xp": 4
+      "xp": 4,
+      "first_kill_shards": 1
     },
     "elite": {
       "name": "엘리트",
-      "desc": "매우 튼튼함 · 처치 시 골드·별가루",
+      "desc": "매우 튼튼함 · 처치 시 골드, 첫 처치 시 별가루",
       "hp": 600,
       "speed": 55,
       "radius": 12,
       "color": "#ffd040",
       "xp": 10,
-      "bounty": { "gold": 5, "shards": 5 }
+      "bounty": { "gold": 5 },
+      "first_kill_shards": 2
     }
-  },
-  "shards": {
-    "kill_budget": 10,
-    "segment_bonus": 5,
-    "cursor_bonus": 0.5,
-    "gain_mult": 1.0
   },
   "cards_enabled": false,
   "stages": [
@@ -251,8 +246,7 @@
       "enemy_mix": { "big": { "weight": 0.13 } },
       "towers": ["gun", "missile", "slower"],
       "hp_mult": 1,
-      "reward_mult": 1,
-      "clear_bonus": 60,
+      "clear_bonus": 4,
       "tracks": { "core": 0.325, "inner": 0.65, "outer": 1.0 },
       "spawners": {
         "inner_e": { "track": "inner", "angle": 0 },
@@ -260,21 +254,20 @@
         "core_e": { "track": "core", "angle": 0, "enemies": ["normal"], "group": [1, 1] }
       },
       "segments": [
-        { "spawns": { "inner_e": 60, "core_e": 30 }, "group": [3, 3] },
-        { "spawns": { "inner_e": 100, "core_e": 30 }, "group": [3, 3] },
-        { "spawns": { "inner_e": 167, "core_e": 30 }, "group": [3, 3] },
-        { "spawns": { "outer_e": 278, "core_e": 30 }, "group": [4, 7] },
-        { "spawns": { "outer_e": 464, "core_e": 30 }, "group": [4, 7] },
-        { "spawns": { "outer_e": 774, "core_e": 30 }, "group": [4, 7], "fixed": { "elite": 1 } },
-        { "spawns": { "outer_e": 904, "inner_e": 388, "core_e": 30 }, "group": [8, 15] },
-        { "spawns": { "outer_e": 1508, "inner_e": 647, "core_e": 30 }, "group": [8, 15] },
-        { "spawns": { "outer_e": 2516, "inner_e": 1078, "core_e": 30 }, "group": [8, 15], "fixed": { "elite": 1 } },
-        { "spawns": { "outer_e": 4196, "inner_e": 1798, "core_e": 30 }, "group": [8, 15], "fixed": { "elite": 1 } }
+        { "spawn_seconds": 30, "clear_seconds": 10, "spawns": { "inner_e": 60, "core_e": 30 }, "group": [3, 3], "shards": 1 },
+        { "spawn_seconds": 30, "clear_seconds": 10, "spawns": { "inner_e": 100, "core_e": 30 }, "group": [3, 3], "shards": 1 },
+        { "spawn_seconds": 30, "clear_seconds": 10, "spawns": { "inner_e": 167, "core_e": 30 }, "group": [3, 3], "shards": 1 },
+        { "spawn_seconds": 45, "clear_seconds": 15, "spawns": { "outer_e": 464, "core_e": 30 }, "group": [4, 7], "shards": 1 },
+        { "spawn_seconds": 45, "clear_seconds": 15, "spawns": { "outer_e": 774, "core_e": 30 }, "group": [4, 7], "shards": 1, "fixed": { "elite": 1 } },
+        { "spawn_seconds": 45, "clear_seconds": 15, "spawns": { "outer_e": 904, "inner_e": 388, "core_e": 30 }, "group": [8, 15], "shards": 1 },
+        { "spawn_seconds": 60, "clear_seconds": 20, "spawns": { "outer_e": 1508, "inner_e": 647, "core_e": 30 }, "group": [8, 15], "shards": 1 },
+        { "spawn_seconds": 60, "clear_seconds": 20, "spawns": { "outer_e": 2516, "inner_e": 1078, "core_e": 30 }, "group": [8, 15], "shards": 1, "fixed": { "elite": 1 } },
+        { "spawn_seconds": 90, "clear_seconds": 60, "spawns": { "outer_e": 4196, "inner_e": 1798, "core_e": 30 }, "group": [8, 15], "fixed": { "elite": 1 } }
       ]
     }
   ],
   "gold": {
-    "start": 20,
+    "start": 30,
     "kill_budget": 24,
     "segment_bonus": 6
   },
@@ -282,12 +275,12 @@
     "size": 3,
     "interval": 0.2
   },
-  "final_sweep_seconds": 90,
   "slot": {
     "cost": 5,
     "max_towers": 2,
     "joker": "joker",
     "joker_weight": 0.5,
+    "max_x_weight": 4,
     "joker_color": "#ffffff",
     "towers": {
       "gun": {
@@ -307,7 +300,7 @@
           { "damage_mult": 4.5, "interval_mult": 0.5, "pierce": 3 }
         ],
         "techs": {
-          "sniper": { "concept": {"hit": "single", "role": "dealer"}, "name": "저격", "desc": "멀리, 느리게, 강하게 · 굵은 탄이 일직선으로 깊게 관통", "range_mult": 2.0, "damage_mult": 5.1, "interval_mult": 2.0, "prefer": ["elite", "big"],
+          "sniper": { "concept": {"hit": "single", "role": "dealer"}, "name": "저격", "desc": "멀리, 느리게, 강하게 · 굵은 탄이 일직선으로 깊게 관통", "range_mult": 2.0, "damage_mult": 5.1, "interval_mult": 2.0, "jitter_deg": [0, 4], "prefer": ["elite", "big"],
             "levels": { "3": { "pierce": 2, "bullet_radius": 4, "damage_mult": 1.36 }, "4": { "pierce": 2, "bullet_radius": 6, "damage_mult": 1.17 }, "5": { "pierce": 4, "bullet_radius": 8 } } },
           "buckshot": { "targeting": "closest", "concept": {"hit": "multi", "role": "dealer"}, "name": "산탄", "desc": "부채꼴로 여러 발 · 레벨이 오를수록 발 수 증가 · 관통 없음 · 사거리 밖 적에게도 격발", "damage_mult": 0.6, "interval_mult": 4.0, "any_range": true,
             "levels": { "3": { "shots": 5, "spread": 48, "pierce": 0 }, "4": { "shots": 10, "spread": 60, "pierce": 0 }, "5": { "shots": 20, "spread": 72, "pierce": 0 } } }
@@ -330,13 +323,13 @@
           { "damage_mult": 4.5, "interval_mult": 0.5 }
         ],
         "techs": {
-          "cluster": { "targeting": "last", "concept": {"hit": "area", "role": "dealer"}, "name": "집속탄", "desc": "명중 지점 범위 폭발 · 레벨이 오를수록 범위 증가 · 느리게 발사", "damage_mult": 0.2934, "interval_mult": 2.31, "abilities": ["splash"],
-            "levels": { "3": { "splash_radius": 70 }, "4": { "splash_radius": 104 }, "5": { "splash_radius": 156 } } },
+          "cluster": { "targeting": "last", "concept": {"hit": "area", "role": "dealer"}, "name": "집속탄", "desc": "명중 지점 범위 폭발 · 레벨이 오를수록 범위 증가 · 느리게 발사", "damage_mult": 0.409, "interval_mult": 2.31, "abilities": ["splash"],
+            "levels": { "3": { "splash_radius": 70 }, "4": { "splash_radius": 104, "damage_mult": 1.07 }, "5": { "splash_radius": 156, "damage_mult": 1.03 } } },
           "tractor": { "concept": {"hit": "none", "role": "support"}, "name": "견인탄", "desc": "천천히 날아가 대상 주위를 빙글빙글 돌며 주변 우리 총알을 대상 쪽으로 모음 · 붙잡힌 총알 관통 증가 · 다 돌면 대상 타격 · 피해 약함", "damage_mult": 0.2, "interval_mult": 2.0, "speed_mult": 0.4, "abilities": ["tractor"], "prefer": ["elite", "big"],
             "levels": { "3": { "pierce_bonus": 1 }, "4": { "pierce_bonus": 2 }, "5": { "pierce_bonus": 4 } } }
         }
       },
-      "slower": {
+      "slower": { "locked": true,
         "targeting": "first",
         "concept": {"hit": "single", "role": "support"},
         "name": "슬로워",

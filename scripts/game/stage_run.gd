@@ -2,7 +2,8 @@ class_name StageRun
 extends RefCounted
 ## One stage attempt, independent of the scene. Segments spawn the stage's waves; the stage is cleared
 ## once the last segment has passed and every enemy is dead, and lost when the orbit overflows or when
-## enemies remain `final_sweep_seconds` after the last segment has spawned everything (time limit).
+## enemies remain the last segment's `clear_seconds` after it has spawned everything (time limit). Each
+## segment spawns for its `spawn_seconds`, then waits its `clear_seconds` before the next one starts.
 ## The hero attacks around the cursor (unless `hero.enabled` is false); gold from kills (and mines) pays for slot machine spins, and every
 ## winning line adds a tower (SlotMachine). Over `slot.max_towers` towers the slot locks but the towers keep
 ## fighting. Kills harvest gold and shards (RunHarvest). With `cards_enabled`, level-ups pause for a
@@ -13,7 +14,7 @@ extends RefCounted
 ##   {type: "flash", text}       short message
 ##   {type: "spin", grid, wins}  slot machine result (grid: 9 symbols; wins: [{line, symbol}])
 ##   {type: "offer"} / {type: "muzzle_choice"} / {type: "pick_closed"}   card pick UI
-##   {type: "ended", summary}    run over; summary = {result, reason, stage, segment, cleared, shards, run_time, level, log_path}
+##   {type: "ended", summary}    run over; summary = {result, reason, stage, segment, cleared, shards, first_kills, run_time, level, log_path}
 ##                               reason: "clear", "overflow" or "timeout"
 
 const HEAL_COLOR := Color(0.4, 1.0, 0.6)
@@ -51,18 +52,19 @@ var _next_tower_id := 0  # every granted tower gets its own id (tower tallies fo
 
 
 ## `config` is the final run config (성도 overlay already applied). `logger` is optional (simulations skip it).
-func _init(config: Dictionary, stage: int, run_seed: int, logger: RunLogger = null) -> void:
+## `claimed` = the shard firsts earlier runs already got (MetaState.claimed); none by default.
+func _init(config: Dictionary, stage: int, run_seed: int, logger: RunLogger = null, claimed := {}) -> void:
 	cfg = config
 	stage_index = stage
 	_rng.seed = run_seed
 	_slot_rng.seed = run_seed + 1
 	orbit = Orbit.new(float(cfg.orbit.a), float(cfg.orbit.b))
 	_check_stage(stage_info())
-	plan = WavePlanner.plan(WavePlanner.stage_enemies(cfg.enemies, stage_info()), stage_info().segments, run_seed, stage_info().spawners)
+	plan = WavePlanner.plan(WavePlanner.stage_enemies(cfg.enemies, stage_info()), stage_info().segments, stage_info().spawners)
 	loadout = CardPool.new_run(cfg)
 	_grant_towers(cfg.slot.get("start_towers", []))
 	swarm = EnemySwarm.new(orbit, cfg.orbit, cfg.regen)
-	harvest = RunHarvest.new(cfg, stage_info(), run_seed + 2)
+	harvest = RunHarvest.new(cfg, stage_info(), run_seed + 2, claimed)
 	nudge_bank = int(cfg.slot.nudges_start)
 	towers.orbit = orbit
 	towers.rng.seed = run_seed + 3
@@ -91,7 +93,7 @@ func is_over() -> bool:
 
 ## True once the last segment's time is up: the stage now only waits for the remaining enemies.
 func is_final_sweep() -> bool:
-	return segment == plan.size() - 1 and segment_time >= float(cfg.segment_seconds)
+	return segment == plan.size() - 1 and segment_time >= segment_seconds()
 
 
 ## Seconds left to clear the stage once the last segment has spawned everything; INF before that.
@@ -119,7 +121,14 @@ func active_tracks() -> Array[float]:
 
 
 func segment_time_left() -> float:
-	return maxf(0.0, float(cfg.segment_seconds) - segment_time)
+	return maxf(0.0, segment_seconds() - segment_time)
+
+
+## Length of the current segment: its spawn and clear seconds; the last one ends with its spawns (its clear
+## seconds are the stage's time limit, sweep_time_left).
+func segment_seconds() -> float:
+	var spawn := WavePlanner.spawn_seconds(stage_info(), segment)
+	return spawn if segment == plan.size() - 1 else spawn + WavePlanner.clear_seconds(stage_info(), segment)
 
 
 func next_segment_preview() -> Dictionary:
@@ -180,7 +189,7 @@ func can_skip() -> bool:
 func skip() -> bool:
 	if not can_skip():
 		return false
-	segment_time = maxf(segment_time, float(cfg.segment_seconds))
+	segment_time = maxf(segment_time, segment_seconds())
 	_end_segment_if_due()
 	return true
 
@@ -193,10 +202,11 @@ func _next_segment() -> void:
 
 ## Moves on once the segment's time is up; returns true when that ended the stage (clear).
 func _end_segment_if_due() -> bool:
-	if segment_time < float(cfg.segment_seconds):
+	if segment_time < segment_seconds():
 		return false
 	if segment + 1 < plan.size():
 		_log_segment_end()
+		harvest.on_segment_pass(segment)
 		_next_segment()
 	elif _spawn_queue.is_empty() and swarm.is_empty():
 		_log_segment_end()
@@ -290,14 +300,14 @@ func can_nudge() -> bool:
 	return nudges_usable() > 0
 
 
-## Moves one column (0..2) of the last spin down a cell and judges the grid again like a new spin: every
-## winning line pays its tower. Spends one banked nudge. Returns whether it nudged.
+## Moves one column (0..2) of the last spin down a cell and judges the lines through that column again
+## (SlotMachine.nudge_wins): each winning one pays its tower. Spends one banked nudge. Returns whether it nudged.
 func nudge(column: int) -> bool:
 	if not can_nudge() or column < 0 or column > 2:
 		return false
 	nudge_bank -= 1
 	_spin_nudges -= 1
-	_settle(SlotMachine.nudge(last_spin.grid, column, _reel_weights(), _slot_rng))
+	_settle(SlotMachine.nudge(last_spin.grid, column, _reel_weights(), _slot_rng), column)
 	return true
 
 
@@ -356,7 +366,7 @@ func forfeit() -> void:
 
 func summary(log_path := "") -> Dictionary:
 	return {"result": result, "reason": end_reason, "stage": stage_index, "segment": segment + 1, "cleared": result == "win",
-		"shards": harvest.shards, "run_time": run_time, "level": progress.level, "log_path": log_path}
+		"shards": harvest.shards, "first_kills": harvest.first_kills.duplicate(), "run_time": run_time, "level": progress.level, "log_path": log_path}
 
 
 ## Test seam: offers `hand` as if a level-up had happened.
@@ -368,18 +378,16 @@ func offer_cards(hand: Array) -> void:
 
 func _start_segment(index: int) -> void:
 	segment = index
+	harvest.on_segment_reach(index)
 	segment_time = 0.0
 	_segment_cleared = false
 	harvest.set_segment_size(WavePlanner.merged(plan[index]).values().reduce(func(a, n): return a + int(n), 0))
 	_segment_kills = 0
-	var window := float(cfg.segment_seconds) * float(cfg.spawn_window_ratio)
+	var window := WavePlanner.spawn_seconds(stage_info(), segment)
 	var group: Dictionary = cfg.get("spawn_group", {})
-	var default_size := int(group.get("size", 1))
-	var info: Dictionary = stage_info().segments[segment]
-	var size_range: Array = info.get("group", [default_size, default_size])
 	_spawn_queue = []
 	for spawner in plan[segment]:
-		var sizes: Array = stage_info().spawners[spawner].get("group", size_range)  # a spawner's own group size wins
+		var sizes := WavePlanner.group_range(stage_info(), segment, spawner, group)
 		var schedule := WavePlanner.spawn_schedule(plan[segment][spawner], window, _rng,
 			int(sizes[0]), float(group.get("interval", 0.0)), int(sizes[1]))
 		for entry in schedule:
@@ -420,6 +428,7 @@ static func _check_stage(stage: Dictionary) -> void:
 	for id in stage.spawners:
 		assert(stage.tracks.has(stage.spawners[id].track), "stage %s: spawner %s rides an undefined track" % [stage.name, id])
 	for index in stage.segments.size():
+		assert(stage.segments[index].has("spawn_seconds") and stage.segments[index].has("clear_seconds"), "stage %s: segment %d needs spawn_seconds and clear_seconds" % [stage.name, index + 1])
 		for id in stage.segments[index].spawns:
 			assert(stage.spawners.has(id), "stage %s: segment %d spawns from undefined spawner %s" % [stage.name, index + 1, id])
 
@@ -459,9 +468,10 @@ func _remove_dead() -> void:
 
 
 ## Judges `grid`, hands out a tower for every win and shows the result.
-func _settle(grid: Array) -> void:
+## `nudged` = the column a nudge moved (only its lines are judged), -1 for a spin.
+func _settle(grid: Array, nudged := -1) -> void:
 	var slot: Dictionary = cfg.slot
-	var wins := SlotMachine.winning_lines(grid, slot.joker, stage_towers())
+	var wins := SlotMachine.winning_lines(grid, slot.joker, stage_towers()) if nudged < 0 else SlotMachine.nudge_wins(grid, nudged, slot.joker, stage_towers())
 	_grant_towers(wins.map(func(w): return w.symbol))
 	last_spin = {"grid": grid, "wins": wins}
 	_events.append({"type": "spin", "grid": grid, "wins": wins})
@@ -469,7 +479,7 @@ func _settle(grid: Array) -> void:
 
 
 func _reel_weights() -> Dictionary:
-	return SlotMachine.reel_weights(cfg.slot)
+	return SlotMachine.reel_weights(cfg.slot, stage_towers())
 
 
 func _grant_towers(kinds: Array) -> void:
@@ -536,7 +546,7 @@ func _end(won: bool, reason: String) -> void:
 
 
 func _sweep_limit() -> float:
-	return float(cfg.get("final_sweep_seconds", INF))
+	return WavePlanner.clear_seconds(stage_info(), plan.size() - 1)
 
 
 func _log_segment_end() -> void:

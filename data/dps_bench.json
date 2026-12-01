@@ -3,7 +3,7 @@
   "sweep_marks": [90],
   "stage_orbit_caps": [1000],
   "stage_checks": [
-    { "slots": 2, "win": [["gun:sniper", "missile:cluster"], ["gun:buckshot@elite>big", "missile:tractor"], ["missile:cluster", "slower:sticky:3", "gun:sniper:3"]] }
+    { "slots": 2, "win": [["gun:sniper", "missile:cluster"], ["gun:buckshot@elite>big", "missile:tractor"], ["missile:cluster", "slower:sticky:3", "gun:sniper:4"]] }
   ],
   "combos": [
     ["gun:buckshot", "missile:cluster"],

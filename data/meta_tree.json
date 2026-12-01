@@ -1,13 +1,18 @@
 {
-  "branches": ["시작", "궤도", "타워"],
+  "root": "root",
   "nodes": [
-    {"id": "start_gold", "name": "시작 골드", "branch": "시작", "desc": "스테이지 시작 골드 증가", "max_level": 3, "base_cost": 15, "cost_growth": 2.0,
-      "effect": {"op": "add", "paths": ["gold.start"], "value": 5}},
-    {"id": "orbit_room", "name": "궤도 여유", "branch": "궤도", "desc": "포화 상한 증가", "max_level": 5, "base_cost": 10, "cost_growth": 3.0,
-      "effect": {"op": "table", "paths": ["orbit_cap"], "values": [300, 1000, 3000, 10000, 30000]}},
-    {"id": "tower_slots", "name": "타워 슬롯", "branch": "타워", "desc": "최대 타워 수 증가", "max_level": 3, "base_cost": 20, "cost_growth": 2.0,
-      "effect": {"op": "add", "paths": ["slot.max_towers"], "value": 1}},
-    {"id": "missile_unlock", "name": "미사일 해금", "branch": "타워", "desc": "슬롯에 미사일 등장", "max_level": 1, "base_cost": 25, "cost_growth": 1.0,
-      "effect": {"op": "set", "paths": ["slot.towers.missile.locked"], "value": false}}
+    {"id": "root", "name": "전역 루트", "desc": "성도의 시작", "pos": [-1, 0], "links": ["orbit_room_1"]},
+    {"id": "missile_unlock", "name": "미사일 해금", "desc": "슬롯에 미사일 등장", "cost": 1, "pos": [1, -1], "links": ["orbit_room_2"], "effect": {"op": "set", "paths": ["slot.towers.missile.locked"], "value": false}},
+    {"id": "slower_unlock", "name": "슬로워 해금", "desc": "슬롯에 슬로워 등장", "cost": 1, "pos": [1, 0], "links": [], "effect": {"op": "set", "paths": ["slot.towers.slower.locked"], "value": false}},
+    {"id": "start_gold_1", "name": "시작 골드", "desc": "스테이지 시작 골드 증가", "cost": 1, "pos": [0, 0], "links": ["root", "missile_unlock", "slower_unlock"], "effect": {"op": "add", "paths": ["gold.start"], "value": 30}},
+    {"id": "start_gold_2", "name": "시작 골드", "desc": "스테이지 시작 골드 증가", "cost": 5, "pos": [4, -1], "links": [], "effect": {"op": "add", "paths": ["gold.start"], "value": 5}},
+    {"id": "tower_slots_1", "name": "타워 슬롯", "desc": "최대 타워 수 증가", "cost": 2, "pos": [3, 0], "links": [], "effect": {"op": "add", "paths": ["slot.max_towers"], "value": 1}},
+    {"id": "tower_slots_2", "name": "타워 슬롯", "desc": "최대 타워 수 증가", "cost": 5, "pos": [5, -1], "links": [], "effect": {"op": "add", "paths": ["slot.max_towers"], "value": 1}},
+    {"id": "tower_slots_3", "name": "타워 슬롯", "desc": "최대 타워 수 증가", "cost": 5, "pos": [6, -1], "links": [], "effect": {"op": "add", "paths": ["slot.max_towers"], "value": 1}},
+    {"id": "orbit_room_1", "name": "궤도 여유", "desc": "포화 상한 증가", "cost": 1, "pos": [0, -1], "links": ["missile_unlock", "slower_unlock"], "effect": {"op": "max", "paths": ["orbit_cap"], "value": 300}},
+    {"id": "orbit_room_2", "name": "궤도 여유", "desc": "포화 상한 증가", "cost": 2, "pos": [2, 0], "links": ["slower_unlock", "tower_slots_1"], "effect": {"op": "max", "paths": ["orbit_cap"], "value": 1000}},
+    {"id": "orbit_room_3", "name": "궤도 여유", "desc": "포화 상한 증가", "cost": 5, "pos": [4, 1], "links": [], "effect": {"op": "max", "paths": ["orbit_cap"], "value": 3000}},
+    {"id": "orbit_room_4", "name": "궤도 여유", "desc": "포화 상한 증가", "cost": 5, "pos": [5, 1], "links": [], "effect": {"op": "max", "paths": ["orbit_cap"], "value": 10000}},
+    {"id": "orbit_room_5", "name": "궤도 여유", "desc": "포화 상한 증가", "cost": 5, "pos": [6, 1], "links": [], "effect": {"op": "max", "paths": ["orbit_cap"], "value": 30000}}
   ]
 }

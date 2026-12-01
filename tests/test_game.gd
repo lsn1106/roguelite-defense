@@ -48,6 +48,8 @@ func _test_pause(game: Node) -> void:
 
 
 func _test_spin_key(game: Node) -> void:
+	var r: StageRun = game.stage_run
+	r.cfg = r.cfg.merged({"slot": r.cfg.slot.merged({"max_towers": 99}, true)}, true)  # earlier spins may have filled the slots
 	game.stage_run.harvest.gold = 1000.0
 	await _press(KEY_S)
 	t.check(not game.stage_run.last_spin.is_empty() and game.stage_run.harvest.gold < 1000.0, "S spins the slot machine")

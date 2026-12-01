@@ -110,7 +110,9 @@ static func with_upgrade(build: Dictionary, key: String, upgrade_cfg: Dictionary
 ## (tech level `on_seconds`; it is then off for the ability's `off_seconds`, so interval = on + off) and how many,
 ## `hold_seconds` = how long a tractor missile holds a caught bullet. A tech's
 ## `levels` ({level: {interval?, shots?, spread?, pierce?, splash_radius?, bullet_radius?, pierce_bonus?}}) sets
-## those values outright at that level; its `damage_mult` scales the damage at that level.
+## those values outright at that level; its `damage_mult` scales the damage at that level. `jitter` =
+## [min, max] scatter in degrees, positive toward the target's motion: a tech's `jitter_deg` pair, else
+## ± the tower's `jitter_deg`.
 static func muzzle_stats(build: Dictionary, index: int, tower_cfg: Dictionary, abilities_cfg: Dictionary) -> Dictionary:
 	var base := stats(build, tower_cfg)
 	var muzzle: Dictionary = build.muzzles[index]
@@ -143,7 +145,15 @@ static func muzzle_stats(build: Dictionary, index: int, tower_cfg: Dictionary, a
 		"patch_seconds": on_seconds,
 		"patch_lines": int(tech_level.get("lines", 0)) if is_sticky else 0,
 		"hold_seconds": float(abilities_cfg.tractor.hold_seconds) if "tractor" in muzzle.abilities else 0.0,
+		"jitter": _jitter(tech, tower_cfg),
 	}
+
+
+static func _jitter(tech: Dictionary, tower_cfg: Dictionary) -> Array:
+	if tech.has("jitter_deg"):
+		return [float(tech.jitter_deg[0]), float(tech.jitter_deg[1])]
+	var spread := float(tower_cfg.get("jitter_deg", 0.0))
+	return [-spread, spread]
 
 
 static func _growth(muzzle: Dictionary) -> Dictionary:

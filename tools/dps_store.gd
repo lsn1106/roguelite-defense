@@ -45,9 +45,9 @@ static func parse_rows(text: String) -> Array:
 
 
 static func demand_csv(demand: Array) -> String:
-	var lines := ["구간,적 수,대형,요구 DPS"]
+	var lines := ["구간,스폰,정리,적 수,대형,요구 DPS"]
 	for d in demand:
-		lines.append("%d,%d,%d,%.1f" % [d.segment, d.count, d.big, float(d.dps)])
+		lines.append("%d,%d,%d,%d,%d,%.1f" % [d.segment, roundi(float(d.spawn)), roundi(float(d.clear)), d.count, d.big, float(d.dps)])
 	return "\n".join(lines) + "\n"
 
 
@@ -55,7 +55,7 @@ static func demand_csv(demand: Array) -> String:
 static func fingerprint(cfg: Dictionary, bench: Dictionary, kinds: Array) -> String:
 	var inputs := {
 		"kinds": kinds.map(func(kind): return cfg.slot.towers[kind]),
-		"shared": [cfg.muzzle, cfg.abilities, cfg.enemies, cfg.orbit, cfg.towers, cfg.slot.fusion, cfg.stages, cfg.segment_seconds, cfg.spawn_window_ratio, cfg.get("spawn_group", {})],
+		"shared": [cfg.muzzle, cfg.abilities, cfg.enemies, cfg.orbit, cfg.towers, cfg.slot.fusion, cfg.stages, cfg.get("spawn_group", {})],
 		"bench": [bench.seconds, bench.scenarios, bench.get("sweep_marks", []), bench.get("stage_orbit_caps", [])],
 	}
 	return JSON.stringify(_numbers_only(inputs)).md5_text().substr(0, 8)

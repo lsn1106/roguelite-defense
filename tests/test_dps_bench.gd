@@ -20,6 +20,7 @@ func run(runner: SceneTree) -> void:
 	_test_stage_flow()
 	_test_stage_enemies()
 	_test_combo_reference()
+	_test_meta_report()
 
 
 func _bench() -> Dictionary:
@@ -139,8 +140,8 @@ func _report_data() -> Dictionary:
 			{"label": "산탄 + 집속탄", "members": ["gun:buckshot", "missile:cluster"], "values": values, "singles": {"a": {"endless": 25.0, "base": 10.0}, "b": {"endless": 5.0, "base": 2.5}}},
 			{"label": "산탄 + 견인탄", "members": ["gun:buckshot", "missile:tractor"], "values": values, "singles": {"a": {"endless": 25.0, "base": 40.0}, "b": {"endless": 5.0, "base": 10.0}}},
 		],
-		"stages": [{"number": 1, "name": "1. 외곽 궤도", "window": 90.0, "segment_seconds": 120.0, "sweep": 180.0, "cap": 20,
-			"demand": [{"segment": 1, "count": 60, "big": 0, "dps": 7.0}, {"segment": 2, "count": 86, "big": 0, "dps": 10.0}]}],
+		"stages": [{"number": 1, "name": "1. 외곽 궤도", "cap": 20,
+			"demand": [{"segment": 1, "count": 60, "big": 0, "dps": 7.0, "spawn": 30.0, "clear": 10.0}, {"segment": 2, "count": 86, "big": 0, "dps": 10.0, "spawn": 90.0, "clear": 90.0}]}],
 	}
 
 
@@ -178,6 +179,7 @@ func _test_report() -> void:
 	t.check("<h2>등장 적</h2>" in with_enemies and ">엘리트<" in with_enemies and ">600<" in with_enemies and ">6·9·10구간<" in with_enemies and ">골드 5 · 별가루 5<" in with_enemies, "a stage page lists its enemies' specs")
 	t.check(stage.begins_with("<!doctype html>") and "1. 외곽 궤도" in stage and "<svg" in stage, "a stage page charts its segment demand against the combos")
 	t.check("90초" in stage and "궤도 상한" in stage, "it explains the demand")
+	t.check("<th>스폰</th><th>정리</th>" in stage and "<td>1</td><td>30</td><td>10</td>" in stage, "the demand table shows each segment's spawn and clear seconds")
 	t.check(not "의도 조합" in stage, "a stage with no checks shows no check tables")
 	var checked := DpsReport.stage_html(data, data.stages[0].merged({"checks": {"slots": 2,
 		"win": [{"label": "저격 + 집속탄", "values": {"rate": 1.0, "won": 1.0, "left": 0.0, "over": 0.0, "time": 120.0, "dps": 900.0}, "stale": false},
@@ -192,7 +194,7 @@ func _test_report() -> void:
 	for page in [gun, missile, stage]:
 		t.check(files.all(func(f): return "href=\"%s\"" % f in page) and page.count("aria-current=\"page\"") == 1, "every page has tabs to every page, the current one marked")
 	t.check("ArrowRight" in gun, "arrow keys step between tabs")
-	t.check(stage.count("class=\"tab-row\"") == 2 and "<span class=\"tab-label\">타워</span>" in stage and "<span class=\"tab-label\">스테이지</span>" in stage, "tower and stage tabs sit on separate labelled rows")
+	t.check(stage.count("class=\"tab-row\"") == 3 and "<span class=\"tab-label\">타워</span>" in stage and "<span class=\"tab-label\">스테이지</span>" in stage and "<span class=\"tab-label\">성도</span>" in stage, "tower, stage and 성도 tabs sit on separate labelled rows")
 	t.check(["", "sniper", "sniper/after", "buckshot"].all(func(p): return "<button data-path=\"%s\"" % p in gun), "a tower page draws its tech tree, one node per tech path")
 	t.check("총 Lv1–2" in gun and "저격 Lv3–5" in gun and "후속 Lv6" in gun, "tree nodes show their level range")
 	var table := gun.substr(gun.find("<table"))
@@ -247,8 +249,8 @@ func _test_store() -> void:
 	t.check(parsed.size() == 1 and parsed[0].key == "gun:1:" and parsed[0].fp == "abc" and parsed[0].label == "총 Lv1", "rows read back with their key and fingerprint")
 	t.check(is_equal_approx(float(parsed[0].values.a.endless), 50.0) and is_equal_approx(float(parsed[0].values.b.base), 5.5), "values read back by layout id and mode")
 	t.check(DpsStore.parse_rows("").is_empty(), "an empty file has no rows")
-	var demand := DpsStore.demand_csv([{"segment": 1, "count": 60, "big": 0, "dps": 7.04}])
-	t.check(demand.strip_edges() == "구간,적 수,대형,요구 DPS\n1,60,0,7.0", "segment demand has its own csv")
+	var demand := DpsStore.demand_csv([{"segment": 1, "count": 60, "big": 0, "dps": 7.04, "spawn": 30.0, "clear": 10.0}])
+	t.check(demand.strip_edges() == "구간,스폰,정리,적 수,대형,요구 DPS\n1,30,10,60,0,7.0", "segment demand has its own csv")
 	t.check(DpsStore.file("gun") == "dps_gun.csv" and DpsStore.file("stage1") == "dps_stage1.csv", "one csv per tower kind, combos and stage")
 
 
@@ -277,15 +279,18 @@ func _test_economy() -> void:
 	var plain := EconomyForecast.segment_gold(cfg, {"normal": 50})
 	t.check(is_equal_approx(plain, float(cfg.gold.kill_budget) + float(cfg.gold.segment_bonus)), "a cleared segment pays its kill budget and clear bonus")
 	t.check(is_equal_approx(EconomyForecast.segment_gold(cfg, {"normal": 50, "elite": 2}), plain + 2.0 * float(cfg.enemies.elite.bounty.gold)), "elites add their gold bounty")
+	var first_stage := {"clear_bonus": 50, "segments": [{"shards": 4}, {"shards": 6}, {"shards": 1}]}
+	var firsts := EconomyForecast.first_run_shards(cfg, first_stage, [{"a": {"normal": 9}}, {"a": {"normal": 9, "elite": 1}}, {"a": {"elite": 1}}])
+	t.check(firsts == [4.0 + float(cfg.enemies.normal.first_kill_shards), 6.0 + float(cfg.enemies.elite.first_kill_shards), 50.0], "a first playthrough pays each segment once, each type's first kill once and the clear; the last segment pays only the clear (got %s)" % [firsts])
 	var only := cfg.merged({"slot": cfg.slot.merged({"joker_weight": 0.0, "towers": {"gun": cfg.slot.towers.gun.merged({"weight": 1.0}, true)}}, true)}, true)
 	var full := EconomyForecast.spin_odds(only, ["gun"], 200, 1)
-	t.check(is_equal_approx(full.spin, 8.0) and is_equal_approx(full.nudge, 8.0), "a grid of one winning symbol pays 8 per spin and 8 again per nudge")
+	t.check(is_equal_approx(full.spin, 8.0) and is_equal_approx(full.nudge, 6.0), "a grid of one winning symbol pays 8 per spin and 6 per nudge (the lines through the nudged column)")
 	var open := EconomyForecast.spin_odds(cfg, ["gun", "missile"], 4000, 1)
 	var locked := EconomyForecast.spin_odds(cfg, ["gun"], 4000, 1)
 	t.check(open.spin > locked.spin and locked.spin > 0.0, "locked towers win nothing, so unlocking one raises the win rate (%.2f vs %.2f)" % [open.spin, locked.spin])
 	t.check(locked.nudge > locked.spin, "a nudge on the best column re-judges the grid, so it pays more than a fresh spin")
 	t.check(EconomyForecast.spin_odds(cfg, ["gun"], 4000, 1) == locked, "the estimate is seeded")
-	var weights := SlotMachine.reel_weights(cfg.slot)
+	var weights := SlotMachine.reel_weights(cfg.slot, ["gun"])
 	var total: float = weights.values().reduce(func(sum, w): return sum + float(w), 0.0)
 	var p := float(weights.gun) / total
 	var pj := float(weights[cfg.slot.joker]) / total
@@ -304,7 +309,7 @@ func _test_economy() -> void:
 ## of its spawned hp the towers removed.
 func _test_stage_flow() -> void:
 	var cfg: Dictionary = t.load_config()
-	var stage: Dictionary = cfg.stages[0].merged({"segments": [{"spawns": {"inner_e": 30}, "group": [3, 3]}, {"spawns": {"inner_e": 60}, "group": [3, 3]}]}, true)
+	var stage: Dictionary = cfg.stages[0].merged({"segments": [{"spawn_seconds": 30, "clear_seconds": 10, "spawns": {"inner_e": 30}, "group": [3, 3]}, {"spawn_seconds": 90, "clear_seconds": 90, "spawns": {"inner_e": 60}, "group": [3, 3]}]}, true)
 	var small := cfg.merged({"stages": [stage]}, true)
 	var idle := DpsBench.measure_stage(small, [], 0, 1000)
 	t.check(idle.rate == 0.0 and idle.left == 60 and not idle.over, "without towers nothing of the last segment dies (got %s)" % idle)
@@ -312,10 +317,11 @@ func _test_stage_flow() -> void:
 	t.check(capped.over and capped.left <= 10, "with the orbit cap reached the replay stops as an overflow (got %s)" % capped)
 	var pair := [{"kind": "gun", "level": 5, "tech": "buckshot"}, {"kind": "missile", "level": 5, "tech": "cluster"}]
 	var strong := DpsBench.measure_stage(small, pair, 0, 1000)
-	var window := float(cfg.segment_seconds) * float(cfg.spawn_window_ratio)
+	var window := 90.0
+	var sweep := 90.0
 	t.check(strong.rate > 0.99 and strong.left == 0 and strong.won == 1, "strong towers clear the whole segment and win (got %s)" % strong)
-	t.check(strong.time < window + float(cfg.final_sweep_seconds), "a win ends the replay early")
-	t.check(idle.won == 0 and idle.time > float(cfg.final_sweep_seconds) and idle.time <= window + float(cfg.final_sweep_seconds), "an unfinished replay runs until the final sweep (counted from the last spawn) times out (got %s)" % idle)
+	t.check(strong.time < window + sweep, "a win ends the replay early")
+	t.check(idle.won == 0 and idle.time > sweep and idle.time <= window + sweep, "an unfinished replay runs until the last segment's clear seconds (counted from the last spawn) time out (got %s)" % idle)
 	t.check(is_equal_approx(strong.dps * window, strong.rate * 60.0 * float(cfg.enemies.normal.hp)), "stage dps = hp removed over the spawn window")
 	t.check(DpsBench.measure_stage(small, pair, 0, 1000) == strong, "the replay is seeded")
 	var marked := DpsBench.measure_stage(small, [{"kind": "gun", "level": 1}], 0, 1000, [20.0, 60.0, 180.0])
@@ -342,8 +348,27 @@ func _test_stage_enemies() -> void:
 	var names: Array = rows.map(func(r): return r.name)
 	t.check(names == cfg.stages[0].enemies.map(func(type): return cfg.enemies[type].name), "one row per stage enemy, in stage order")
 	var elite: Dictionary = rows[names.find(cfg.enemies.elite.name)]
-	t.check(is_equal_approx(float(elite.hp), float(cfg.enemies.elite.hp) * float(cfg.stages[0].hp_mult)) and elite.appears == "6·9·10구간", "hp is scaled by the stage; fixed spawns list their segments (got %s)" % elite.appears)
-	t.check(rows[names.find(cfg.enemies.big.name)].appears == "6구간부터" and elite.bounty != "", "drawn types appear from their unlock segment; bounties are shown")
+	t.check(is_equal_approx(float(elite.hp), float(cfg.enemies.elite.hp) * float(cfg.stages[0].hp_mult)) and elite.appears == "5·8·9구간", "hp is scaled by the stage; fixed spawns list their segments (got %s)" % elite.appears)
+	t.check(rows[names.find(cfg.enemies.big.name)].appears == "4구간부터" and elite.bounty != "", "drawn types appear from their unlock segment; bounties are shown")
+	_test_stage_spawns(cfg)
+
+
+## The stage page's spawn plan comes from the same config and planner the game spawns by.
+func _test_stage_spawns(cfg: Dictionary) -> void:
+	var stage: Dictionary = cfg.stages[0]
+	var spawns := DpsBench.stage_spawns(cfg, 0)
+	t.check(spawns.size() == stage.segments.size(), "one entry per segment")
+	var planned := WavePlanner.plan(WavePlanner.stage_enemies(cfg.enemies, stage), stage.segments, stage.spawners)
+	for i in spawns.size():
+		var spawners: Array = spawns[i].map(func(r): return r.spawner)
+		t.check(spawners == planned[i].keys(), "segment %d lists its spawners" % (i + 1))
+		for row in spawns[i]:
+			t.check(row.track == stage.spawners[row.spawner].track and row.enemies == planned[i][row.spawner] and row.group == WavePlanner.group_range(stage, i, row.spawner, cfg.spawn_group), "segment %d %s: track, enemies and group size as the game spawns them" % [i + 1, row.spawner])
+	var data := _report_data().merged({"enemy_names": {"normal": "일반", "elite": "엘리트"}}, true)
+	var html := DpsReport.stage_html(data, data.stages[0].merged({"spawns": [[{"spawner": "inner_e", "track": "inner", "count": 60, "group": [3, 3], "enemies": {"normal": 58, "elite": 2}}]]}, true))
+	t.check("스폰 계획" in html and "<td>inner</td>" in html and "<td>3</td>" in html and "일반 58 · 엘리트 2" in html, "the stage page shows the spawn plan: track, group size and enemies per spawner")
+	t.check(DpsReport.spec_text(["jitter", "흩어짐", "%+.0f°~%+.0f°"], [0.0, 4.0]) == "+0°~+4°", "range stats read as a range")
+	t.check("4~7" in DpsReport.group_text([4, 7]) and DpsReport.group_text([3, 3]) == "3", "group sizes read as a range only when they vary")
 
 
 ## Combos are compared with the alternative use of the second slot: a dealer pair with each dealer doubled
@@ -360,3 +385,22 @@ func _test_combo_reference() -> void:
 	t.check(support.a.base == 14.0, "a pair with a support is compared with its towers alone, summed")
 	t.check(DpsReport.combo_reference([{"name": "저격", "role": "dealer", "alone": sniper, "double": {}}, {"name": "집속탄", "role": "dealer", "alone": cluster, "double": cluster2}], scenarios).is_empty(), "no reference while a double is unmeasured")
 
+
+
+## The 성도 page (view only): the node graph, each node's effect and cost, the total and what a full
+## 성도 changes in the config.
+func _test_meta_report() -> void:
+	var tree := {"root": "root", "nodes": [
+		{"id": "root", "name": "루트", "desc": "시작", "pos": [0, 0], "links": ["a"]},
+		{"id": "a", "name": "시작 골드", "desc": "골드 증가", "cost": 10, "pos": [1, 0], "links": ["b"], "effect": {"op": "add", "paths": ["gold.start"], "value": 5}},
+		{"id": "b", "name": "미사일 해금", "desc": "해금", "cost": 20, "pos": [2, 1], "links": [], "effect": {"op": "set", "paths": ["slot.towers.missile.locked"], "value": false}},
+	]}
+	var cfg := {"gold": {"start": 20}, "slot": {"towers": {"missile": {"locked": true}}}}
+	var html := MetaReport.html(_report_data(), tree, cfg)
+	t.check("<svg" in html and html.count("class=\"meta-node") == 3 and html.count("class=\"meta-link") == 2, "the page draws every node and link")
+	t.check("<title>시작 골드" in html, "hovering a node shows its description")
+	t.check("<td>골드 증가</td><td>10</td>" in html and "<td>해금</td><td>20</td>" in html, "the node table lists each node's cost")
+	t.check("전부 사면 별가루 30" in html, "the page shows what the whole 성도 costs")
+	t.check("gold.start" in html and "<td>20</td><td>25</td>" in html, "a full 성도's config changes are listed with before and after")
+	t.check("href=\"%s\" aria-current" % MetaReport.FILE in html, "the page has its own tab")
+	t.check("href=\"%s\"" % MetaReport.FILE in DpsReport.stage_html(_report_data(), _report_data().stages[0]), "other pages link to it")

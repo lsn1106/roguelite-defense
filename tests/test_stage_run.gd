@@ -17,6 +17,7 @@ func run(runner: SceneTree) -> void:
 	_test_segment_clear_bonus()
 	_test_locked_tower()
 	_test_elite_bounty()
+	_test_segment_pass_shards()
 	_test_start_tower()
 	_test_spin()
 	_test_nudge()
@@ -33,14 +34,16 @@ func run(runner: SceneTree) -> void:
 	_test_determinism()
 
 
-## Run timing and per-segment counts for mechanics tests, independent of the balanced stage.
-const TEST_TIMING := {"segment_seconds": 10, "final_sweep_seconds": 60}
+## Segment timing and per-segment counts for mechanics tests, independent of the balanced stage: segments
+## spawn for 7.5 s and clear for 2.5 s; the last one has 60 s to clear the stage.
+const TEST_TIMING := {"spawn_seconds": 7.5, "clear_seconds": 2.5}
+const TEST_LAST_CLEAR := 60.0
 const TEST_COUNTS := [5, 7, 9, 11, 13, 15]
 
 
 ## Real config with `muzzles` installed from the start (instead of the starting slot towers), test timing and optional overrides.
 func _cfg(muzzles := 2, overrides := {}) -> Dictionary:
-	var cfg: Dictionary = t.load_config().merged(TEST_TIMING, true)
+	var cfg: Dictionary = t.load_config()
 	cfg = cfg.merged({"muzzle": cfg.muzzle.merged({"count": muzzles}, true), "slot": cfg.slot.merged({"start_towers": []}, true)}, true)
 	cfg = cfg.merged({"stages": [_with_counts(cfg.stages[0], TEST_COUNTS)]}, true)
 	var unlocked := {}
@@ -53,9 +56,16 @@ func _cfg(muzzles := 2, overrides := {}) -> Dictionary:
 ## `stage` with `counts` per segment, all from its first spawner, handing out every tower.
 func _with_counts(stage: Dictionary, counts: Array) -> Dictionary:
 	var spawner: String = stage.spawners.keys()[0]
-	var result := stage.merged({"segments": counts.map(func(n): return {"spawns": {spawner: n}})}, true)
+	var result := stage.merged({"segments": _timed(counts.map(func(n): return {"spawns": {spawner: n}}))}, true)
 	result.erase("towers")
 	return result
+
+
+## `segments` with the test timing.
+func _timed(segments: Array) -> Array:
+	var timed: Array = segments.map(func(s): return s.merged(TEST_TIMING, true))
+	timed[-1] = timed[-1].merged({"clear_seconds": TEST_LAST_CLEAR}, true)
+	return timed
 
 
 ## A one-stage config: `counts` per segment, all from the stage's first spawner.
@@ -67,7 +77,7 @@ func _single_stage(counts: Array, overrides := {}) -> Dictionary:
 ## A one-stage config with its own tracks, spawners and segments.
 func _spawner_stage(tracks: Dictionary, spawners: Dictionary, segments: Array) -> Dictionary:
 	var cfg := _cfg(0)
-	var stage: Dictionary = cfg.stages[0].merged({"tracks": tracks, "spawners": spawners, "segments": segments}, true)
+	var stage: Dictionary = cfg.stages[0].merged({"tracks": tracks, "spawners": spawners, "segments": _timed(segments)}, true)
 	return cfg.merged({"stages": [stage]}, true)
 
 
@@ -164,12 +174,11 @@ func _test_hero_disabled() -> void:
 func _test_cursor_kill_harvest() -> void:
 	var r := StageRun.new(_hero_cfg(), 0, 1)
 	var victim := _enemy_at(r, "normal", PI / 2.0, 0.01)
-	var shards_before := r.harvest.shards
 	var gold_before := r.harvest.gold
 	var gold_floor := floorf(r.harvest.gold_chance())
 	r.step(0.01, victim.position)
 	t.check(victim.killed_by_cursor and r.harvest.kills == 1, "hero attack kills and is credited")
-	t.check(r.harvest.shards > shards_before and r.harvest.gold - gold_before >= gold_floor, "kills drop gold and shards from the segment budget")
+	t.check(r.harvest.gold - gold_before >= gold_floor and r.harvest.shards == float(r.cfg.enemies.normal.get("first_kill_shards", 0)), "kills drop gold from the segment budget; shards only for the type's first kill")
 	t.check(is_equal_approx(r.harvest.gold_chance(), float(r.cfg.gold.kill_budget) / TEST_COUNTS[0]), "the gold chance follows the current segment's size")
 
 
@@ -197,16 +206,42 @@ func _test_locked_tower() -> void:
 func _test_elite_bounty() -> void:
 	var r := StageRun.new(_cfg(0), 0, 1)
 	var bounty: Dictionary = r.cfg.enemies.elite.bounty
-	var elite := EnemyFactory.create("elite", r.cfg.enemies.elite, r.orbit)
-	elite.hp = 0.0
-	r.swarm.add(elite)
 	r.harvest.set_segment_size(1000000)  # kill drops practically never land, so the gain is the bounty
 	var gold_before := r.harvest.gold
-	var shards_before := r.harvest.shards
-	r.step(0.01, Vector2(99999, 99999))
-	t.check(r.harvest.gold - gold_before >= float(bounty.gold), "killing an elite pays its gold bounty")
-	var shards := float(bounty.shards) * float(r.stage_info().reward_mult) * float(r.cfg.shards.gain_mult)
-	t.check(r.harvest.shards - shards_before >= shards, "and its shard bounty")
+	for i in 2:
+		_enemy_at(r, "elite", 0.0, 0.0)
+		r.step(0.01, Vector2(99999, 99999))
+	t.check(r.harvest.gold - gold_before >= 2.0 * float(bounty.gold), "every elite kill pays its gold bounty")
+	t.check(r.harvest.shards == float(r.cfg.enemies.elite.first_kill_shards), "only the first elite kill pays shards")
+	t.check(r.summary().first_kills == ["elite"], "the summary lists the types first killed")
+
+
+## Passing a segment pays its shards; a segment earlier runs passed (claimed) pays none.
+func _test_segment_pass_shards() -> void:
+	var cfg := _single_stage([1, 1, 1])
+	var stage: Dictionary = cfg.stages[0]
+	stage = stage.merged({"segments": stage.segments.map(func(s): return s.merged({"shards": 4}, true))}, true)
+	cfg = cfg.merged({"stages": [stage]}, true)
+	var far := Vector2(99999, 99999)
+	var fresh := StageRun.new(cfg, 0, 1)
+	var veteran := StageRun.new(cfg, 0, 1, null, {"segments": 1, "cleared": false, "first_kills": []})
+	for r in [fresh, veteran]:
+		while r.segment < 2:
+			r.step(0.1, far)
+	t.check(fresh.harvest.shards == 8.0, "each segment passed pays its shards (got %s)" % fresh.harvest.shards)
+	t.check(veteran.harvest.shards == 4.0, "segments passed in earlier runs pay nothing")
+	var stuck := StageRun.new(cfg, 0, 1, null, {"segments": 1, "cleared": false, "first_kills": [], "best": 2})
+	while stuck.segment < 1:
+		stuck.step(0.1, far)
+	t.check(stuck.harvest.shards == 4.0, "entering the best segment reached before pays its shards again (got %s)" % stuck.harvest.shards)
+
+
+## `cfg` with its stage's last segment paying `shards` when passed.
+func _with_last_shards(cfg: Dictionary, shards: int) -> Dictionary:
+	var stage: Dictionary = cfg.stages[0]
+	var segments: Array = stage.segments.duplicate()
+	segments[-1] = segments[-1].merged({"shards": shards}, true)
+	return cfg.merged({"stages": [stage.merged({"segments": segments}, true)]}, true)
 
 
 ## Real config whose slot reels show only `kind` (no jokers): every spin fills the grid and wins all 8 lines.
@@ -245,7 +280,7 @@ func _test_start_tower() -> void:
 
 
 ## Nudges are banked (start + one per segment clear); each spin allows at most one. A nudge re-judges the
-## whole grid like a fresh spin: every winning line pays again.
+## lines through the nudged column; the other two columns did not move, so their lines do not pay again.
 func _test_nudge() -> void:
 	var r := StageRun.new(_only("gun"), 0, 1)
 	var slot: Dictionary = r.cfg.slot
@@ -258,7 +293,7 @@ func _test_nudge() -> void:
 	var top: Array = r.last_spin.grid.slice(0, 3)
 	t.check(r.nudge(0), "nudging a column")
 	t.check(r.last_spin.grid[3] == top[0] and r.last_spin.grid[1] == "gun", "the column moves down one cell; other columns stay")
-	t.check(r.tower_count() == 16 and r.last_spin.wins.size() == 8, "the nudged grid is judged like a new spin: all 8 lines pay again")
+	t.check(r.tower_count() == 14 and r.last_spin.wins.size() == 6, "a nudge pays the lines through its column: 3 rows, that column and 2 diagonals (not the 2 unmoved columns)")
 	t.check(r.nudge_bank == 1 and r.nudges_usable() == 0 and not r.nudge(1), "a nudge spends one from the bank; one per spin")
 	t.check(r.nudge_bank == 1, "the rest stays banked")
 
@@ -329,7 +364,7 @@ func _test_mine_income() -> void:
 func _test_stage_clear() -> void:
 	var r := StageRun.new(_single_stage([1]), 0, 1)
 	var far := Vector2(99999, 99999)
-	while r.segment_time < float(r.cfg.segment_seconds) + 0.5:
+	while r.segment_time < r.segment_seconds() + 0.5:
 		r.step(0.1, far)
 	t.check(not r.is_over() and r.is_final_sweep() and r.swarm.size() == 1, "stage waits for remaining enemies after the last segment")
 	var straggler: Enemy = r.swarm.enemy_at(0)
@@ -340,6 +375,12 @@ func _test_stage_clear() -> void:
 	t.check(r.result == "win" and ended.size() == 1 and ended[0].summary.cleared, "killing the last enemy clears the stage")
 	t.check(ended[0].summary.reason == "clear", "clear is reported as the end reason")
 	t.check(r.harvest.shards - shards_before >= float(r.stage_info().clear_bonus), "clear pays the stage bonus")
+	var paid := StageRun.new(_with_last_shards(_single_stage([1]), 7), 0, 1, null, {"first_kills": ["normal"]})
+	while paid.segment_time < paid.segment_seconds() + 0.5:
+		paid.step(0.1, far)
+	_kill_all(paid)
+	paid.step(0.01, far)
+	t.check(paid.result == "win" and paid.harvest.shards == float(paid.stage_info().clear_bonus), "the last segment pays only the stage clear, not its own shards")
 	var time_after := r.run_time
 	r.step(30.0, far)
 	t.check(r.run_time == time_after, "step is a no-op after the run ends")
@@ -421,13 +462,13 @@ func _test_sweep_timeout() -> void:
 	while r.segment == 0:
 		r.step(0.1, far)
 	r.step(0.1, far)  # the last segment's single enemy has spawned
-	var limit := float(r.cfg.final_sweep_seconds)
+	var limit := WavePlanner.clear_seconds(r.stage_info(), r.plan.size() - 1)
 	t.check(limit == 60.0 and r.sweep_time_left() <= limit and r.sweep_time_left() > limit - 1.0, "the limit starts once the last segment has spawned everything")
 	var started := r.run_time
 	while not r.is_over() and r.run_time < started + 120.0:
 		r.step(0.1, far)
 	t.check(r.result == "lose" and r.summary().reason == "timeout", "enemies left when the limit runs out lose the stage")
-	t.check(absf(r.run_time - started - limit) < 0.5, "the limit is final_sweep_seconds after the last spawn (%.1fs)" % (r.run_time - started))
+	t.check(absf(r.run_time - started - limit) < 0.5, "the limit is the last segment's clear_seconds after the last spawn (%.1fs)" % (r.run_time - started))
 
 
 ## Forfeiting ends the run as a loss, with the shards gathered so far (banked like any loss).

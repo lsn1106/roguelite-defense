@@ -1,15 +1,14 @@
 class_name WavePlanner
 extends RefCounted
-## Per-run enemy composition for one stage. Each segment is {spawner: {enemy_type: count}}.
+## Enemy composition for one stage, the same every run. Each segment is {spawner: {enemy_type: count}}.
 ## `stage_segments` are the stage's segments: `spawns` ({spawner: count}) and optional `fixed`
-## ({enemy_type: count}, placed in the first spawner as part of its count). Other enemies are drawn by
-## `weight` from the types unlocked by then; types without a weight appear only where fixed. A spawner in
-## `spawners` ({id: {enemies?}}) that lists `enemies` sends only those types.
+## ({enemy_type: count}, placed in the first spawner as part of its count). The rest of a spawner's count is
+## split by `weight` among the types unlocked by then (largest remainder, so counts follow the weights
+## exactly); types without a weight appear only where fixed. A spawner in `spawners` ({id: {enemies?}}) that
+## lists `enemies` sends only those types. Only the spawn order and timing are random (spawn_schedule).
 
 
-static func plan(enemies_cfg: Dictionary, stage_segments: Array, rng_seed: int, spawners := {}) -> Array[Dictionary]:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = rng_seed
+static func plan(enemies_cfg: Dictionary, stage_segments: Array, spawners := {}) -> Array[Dictionary]:
 	var segments: Array[Dictionary] = []
 	for index in stage_segments.size():
 		var spawns: Dictionary = stage_segments[index].spawns
@@ -22,7 +21,7 @@ static func plan(enemies_cfg: Dictionary, stage_segments: Array, rng_seed: int, 
 			for type in enemies_cfg:
 				if type in allowed:
 					types[type] = enemies_cfg[type]
-			segment[spawner] = _compose(types, int(spawns[spawner]), index, rng, is_first, fixed)
+			segment[spawner] = _compose(types, int(spawns[spawner]), index, is_first, fixed)
 			is_first = false
 		segments.append(segment)
 	return segments
@@ -45,6 +44,25 @@ static func stage_enemies(enemies_cfg: Dictionary, stage: Dictionary) -> Diction
 	for type in stage.enemies:
 		result[type] = enemies_cfg[type].merged(mix.get(type, {}), true)
 	return result
+
+
+## Seconds segment `index` of `stage` spawns for (`spawn_seconds`).
+static func spawn_seconds(stage: Dictionary, index: int) -> float:
+	return float(stage.segments[index].spawn_seconds)
+
+
+## Seconds after the spawns (`clear_seconds`): the rest of the segment, or on the last one the time
+## limit to clear the stage.
+static func clear_seconds(stage: Dictionary, index: int) -> float:
+	return float(stage.segments[index].clear_seconds)
+
+
+## [smallest, largest] group size of `spawner` in segment `index`: the spawner's own `group`, else the
+## segment's, else `spawn_group.size` (1 without it).
+static func group_range(stage: Dictionary, index: int, spawner: String, spawn_group: Dictionary) -> Array:
+	var default_size := int(spawn_group.get("size", 1))
+	var sizes: Array = stage.spawners[spawner].get("group", stage.segments[index].get("group", [default_size, default_size]))
+	return [int(sizes[0]), int(sizes[1])]
 
 
 ## Spawn times for one segment: enemies come in groups of `group_size` (or a seeded random size up to
@@ -79,8 +97,8 @@ static func _group_sizes(total: int, smallest: int, largest: int, rng: RandomNum
 
 
 ## `introduces` puts one of each newly unlocked type in (only the segment's first spawner does);
-## `fixed` enemies come first and count toward `total`.
-static func _compose(enemies_cfg: Dictionary, total: int, index: int, rng: RandomNumberGenerator, introduces := true, fixed := {}) -> Dictionary:
+## `fixed` enemies come first and count toward `total`; the rest is split by weight.
+static func _compose(enemies_cfg: Dictionary, total: int, index: int, introduces := true, fixed := {}) -> Dictionary:
 	var drawn := enemies_cfg.keys().filter(func(k): return float(enemies_cfg[k].get("weight", 0.0)) > 0.0)
 	var unlocked := drawn.filter(func(k): return int(enemies_cfg[k].unlock) <= index)
 	var fresh := unlocked.filter(func(k): return introduces and int(enemies_cfg[k].unlock) == index and not fixed.has(k))
@@ -88,19 +106,30 @@ static func _compose(enemies_cfg: Dictionary, total: int, index: int, rng: Rando
 	for type in fresh:  # newly unlocked types always appear so the preview introduces them
 		composition[type] = 1
 	var placed: int = composition.values().reduce(func(sum, n): return sum + int(n), 0)
-	for n in maxi(0, total - placed):
-		var type := _weighted_pick(unlocked, enemies_cfg, rng)
-		composition[type] = int(composition.get(type, 0)) + 1
+	var shares := _split(unlocked, enemies_cfg, maxi(0, total - placed))
+	for type in shares:
+		if shares[type] > 0:
+			composition[type] = int(composition.get(type, 0)) + shares[type]
 	return composition
 
 
-static func _weighted_pick(types: Array, enemies_cfg: Dictionary, rng: RandomNumberGenerator) -> String:
+## `count` split among `types` in proportion to their weights: whole parts first, then one more each to
+## the largest remainders (ties: earlier type).
+static func _split(types: Array, enemies_cfg: Dictionary, count: int) -> Dictionary:
+	if types.is_empty():
+		return {}
 	var total := 0.0
 	for type in types:
 		total += float(enemies_cfg[type].weight)
-	var roll := rng.randf() * total
-	for type in types:
-		roll -= float(enemies_cfg[type].weight)
-		if roll <= 0.0:
-			return type
-	return types.back()
+	var result := {}
+	var remainders: Array = []
+	var left := count
+	for i in types.size():
+		var exact := count * float(enemies_cfg[types[i]].weight) / total
+		result[types[i]] = floori(exact)
+		left -= result[types[i]]
+		remainders.append({"type": types[i], "rest": exact - floorf(exact), "order": i})
+	remainders.sort_custom(func(a, b): return a.rest > b.rest or (a.rest == b.rest and a.order < b.order))
+	for k in left:
+		result[remainders[k].type] += 1
+	return result

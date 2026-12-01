@@ -13,11 +13,17 @@ const LINES: Array[Array] = [
 
 
 ## Draws every cell from `weights` ({symbol: weight}).
-## Reel symbol weights from config.slot: every tower kind's `weight` and the joker's.
-static func reel_weights(slot_cfg: Dictionary) -> Dictionary:
+## Reel symbol weights from config.slot: every tower kind's `weight` and the joker's. Kinds outside
+## `playable` (locked or not in the stage: X cells) are scaled down to weigh `max_x_weight` together at most.
+static func reel_weights(slot_cfg: Dictionary, playable: Array) -> Dictionary:
+	var x_total := 0.0
+	for kind in slot_cfg.towers:
+		if not playable.has(kind):
+			x_total += float(slot_cfg.towers[kind].weight)
+	var x_scale := minf(1.0, float(slot_cfg.max_x_weight) / x_total) if x_total > 0.0 else 1.0
 	var weights := {}
 	for kind in slot_cfg.towers:
-		weights[kind] = float(slot_cfg.towers[kind].weight)
+		weights[kind] = float(slot_cfg.towers[kind].weight) * (1.0 if playable.has(kind) else x_scale)
 	weights[slot_cfg.joker] = float(slot_cfg.joker_weight)
 	return weights
 
@@ -52,9 +58,9 @@ static func _draw(weights: Dictionary, rng: RandomNumberGenerator) -> String:
 
 ## Every tower won, as {line: index into LINES, symbol}: one per winning line of `towers` (the symbols that
 ## can win), and one of every tower for a line of jokers.
-static func winning_lines(grid: Array, joker: String, towers: Array) -> Array[Dictionary]:
+static func winning_lines(grid: Array, joker: String, towers: Array, lines: Array = range(LINES.size())) -> Array[Dictionary]:
 	var wins: Array[Dictionary] = []
-	for index in LINES.size():
+	for index in lines:
 		var symbol := _line_symbol(LINES[index].map(func(cell): return grid[cell]), joker)
 		if symbol == joker:
 			for tower in towers:
@@ -62,6 +68,17 @@ static func winning_lines(grid: Array, joker: String, towers: Array) -> Array[Di
 		elif symbol in towers:
 			wins.append({"line": index, "symbol": symbol})
 	return wins
+
+
+## Indices of the LINES with a cell in `column` (0..2): every row, that column and both diagonals.
+static func lines_through(column: int) -> Array:
+	return range(LINES.size()).filter(func(index): return LINES[index].any(func(cell): return cell % 3 == column))
+
+
+## Wins of a grid just nudged at `column`: only the lines through that column are judged again; the other
+## columns did not move, so their own lines already paid (or not) with the spin.
+static func nudge_wins(grid: Array, column: int, joker: String, towers: Array) -> Array[Dictionary]:
+	return winning_lines(grid, joker, towers, lines_through(column))
 
 
 ## The symbol a line pays, the joker for a line of jokers, or "" when it does not win.

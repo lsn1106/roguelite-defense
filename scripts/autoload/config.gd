@@ -3,9 +3,8 @@ extends Node
 
 const PATH := "res://data/config.json"
 const REQUIRED_KEYS := [
-	"seed", "orbit", "orbit_cap", "segment_seconds", "card_choices", "cards_enabled",
-	"spawn_window_ratio", "hero", "towers", "muzzle", "abilities",
-	"upgrades", "regen", "xp", "enemies", "shards", "gold", "stages",
+	"seed", "orbit", "orbit_cap", "card_choices", "cards_enabled", "hero", "towers", "muzzle", "abilities",
+	"upgrades", "regen", "xp", "enemies", "gold", "stages",
 ]
 
 var data: Dictionary = {}
