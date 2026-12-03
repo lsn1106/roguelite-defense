@@ -24,7 +24,17 @@ const SPEC_COLUMNS := [
 	["patch_slow_pct", "속도 감쇠", "%.0f%%", true], ["patch_seconds", "켜짐 시간", "%.1f초", true], ["patch_lines", "선 수", "%.0f", true],
 	["pierce_bonus", "견인 추가 관통", "+%.0f", true], ["hold_seconds", "견인 시간", "%.1f초", true],
 	["jitter", "흩어짐(+는 적 진행 방향)", "%+.0f°~%+.0f°"],
+	["chains", "전이 횟수", "%.0f", true], ["chain_radius", "전이 거리", "%.0f", true], ["chain_decay_pct", "전이마다 감쇠", "−%.0f%%", true],
+	["chill_reach", "냉기 적 전이 거리", "×%.1f", true],
+	["tick_damage", "틱당 피해", "%.2f", true], ["tick_dps", "초당 피해", "%.1f", true], ["beam_width", "빔 폭", "%.0f", true], ["ramp_step_pct", "단계당 강화", "+%.0f%%", true], ["ramp_max", "최대 배율", "×%.1f", true],
+	["ramp_seconds", "최대까지", "%.2f초", true], ["on_seconds", "켜짐", "%.0f초", true], ["rest_seconds", "쿨다운", "%.0f초", true], ["turn_radius", "회전 반경(표적 거리의 배)", "×%.2f", true],
+	["cone_deg", "화염 각도", "%.0f°", true], ["burn_seconds", "화상 시간", "%.1f초", true], ["burn_dps", "화상 초당 피해", "%.1f", true],
+	["blades", "칼날 수", "%.0f", true], ["blade_orbit", "칼날 길이", "%.0f", true], ["blade_width", "칼날 폭", "%.0f", true],
+	["blade_turn", "칼날 회전", "%.0f°/초", true],
+	["pull_pct", "끌어당김", "궤도 −%.1f%%", true], ["net_radius", "그물 반경", "%.0f", true], ["stop_seconds", "멈춤", "%.1f초", true],
+	["hole_seconds", "블랙홀 시간", "%.0f초", true], ["hole_radius", "블랙홀 반경", "%.0f", true], ["hole_hold_pct", "붙잡힌 적 속도", "%.0f%%", true],
 ]
+const SPEC_ALWAYS := ["damage", "interval", "range"]  # 제원 columns shown even when every row has the same value
 const SYNERGY_BAND := 0.05  # ratios within ±5% of the towers alone read as neutral
 const STALE_TAG := " <span class=\"stale\" title=\"측정 뒤 config가 바뀜. 이 그룹을 다시 측정할 것\">오래됨</span>"
 
@@ -54,11 +64,11 @@ static func layout_svg(enemies: Array, a: float, b: float, gun_range: float, ban
 	return "\n".join(parts)
 
 
-## "원거리" beyond the gun's range (or homing, which ignores range), "근거리" inside the crusher's, else "중거리".
+## "원거리" beyond the gun's range (or homing, which ignores range), "근거리" up to the crusher's, else "중거리".
 static func reach_class(reach: float, is_homing: bool, gun_range: float, crusher_range: float) -> String:
 	if is_homing or reach > gun_range:
 		return "원거리"
-	return "근거리" if reach < crusher_range else "중거리"
+	return "근거리" if reach <= crusher_range else "중거리"
 
 
 ## What a combo is compared with, per scenario (the `singles` of a combo row): a pair of dealers with the
@@ -123,6 +133,9 @@ static func _combo_section(data: Dictionary, kind: Dictionary) -> String:
 			continue
 		parts.append("<h3>%s</h3>" % group[0])
 		parts.append(_table(data.scenarios, group[1], true, peaks, data.get("hp_label", "기본")))
+	var noted := mine.filter(func(c): return str(c.get("synergy", "")) != "")
+	if not noted.is_empty():
+		parts.append("<h3>시너지</h3><ul class=\"note\">%s</ul>" % "".join(noted.map(func(c): return "<li><b>%s</b> %s</li>" % [c.label, c.synergy])))
 	return "\n".join(parts)
 
 
@@ -130,7 +143,7 @@ static func _spec_table(rows: Array) -> String:
 	var specced := rows.filter(func(r): return r.has("spec"))
 	if specced.is_empty():
 		return ""
-	var columns := SPEC_COLUMNS.filter(func(col): return specced.any(func(r): return r.spec.get(col[0]) != specced[0].spec.get(col[0])))
+	var columns := SPEC_COLUMNS.filter(func(col): return col[0] in SPEC_ALWAYS or specced.any(func(r): return r.spec.get(col[0]) != specced[0].spec.get(col[0])))
 	var head := "<tr><th>타워</th>" + "".join(columns.map(func(col): return "<th>%s</th>" % col[1])) + "</tr>"
 	var body := ""
 	for row in specced:
@@ -141,10 +154,49 @@ static func _spec_table(rows: Array) -> String:
 	return "<div class=\"wrap\"><table class=\"plain num\"><thead>%s</thead><tbody>%s</tbody></table></div>" % [head, body]
 
 
+## Tech details for the 제원 table, worked out from muzzle `stats` (TowerBuild.muzzle_stats) and the
+## settings of its `abilities`: chain reach and decay, a beam's damage per tick and per second (before it grows)
+## and how fast and how far it grows, burn, blades, pull and holes.
+## A pull or a black hole (`attack`) deals no damage; a pull reaches anywhere, a hole reaches the hole's `range`
+## and comes no sooner than its last one ends.
+static func spec_details(stats: Dictionary, abilities: Array, abilities_cfg: Dictionary, attack := "shot") -> Dictionary:
+	var details := {"pull_pct": float(stats.get("pull", 0.0)) * 100.0 if attack == "pull" else 0.0}
+	if attack == "pull":
+		details.merge({"damage": 0.0, "range": INF})
+	if attack == "hole":
+		details.merge({"damage": 0.0, "range": float(abilities_cfg.hole.range), "interval": maxf(float(stats.interval), float(stats.hole_seconds))})
+	if int(stats.get("chains", 0)) > 0:
+		var chain: Dictionary = abilities_cfg.chain
+		details.merge({"chain_radius": float(chain.radius), "chain_decay_pct": (1.0 - float(stats.get("chain_decay", 1.0))) * 100.0, "chill_reach": float(chain.chill_radius_mult)})
+	if "beam" in abilities:
+		var beam: Dictionary = abilities_cfg.beam
+		details.merge({"tick_damage": float(stats.damage) * float(beam.tick) / float(stats.interval), "tick_dps": float(stats.damage) / float(stats.interval),
+			"beam_width": float(beam.width), "ramp_step_pct": float(beam.ramp) * 100.0,
+			"ramp_max": 1.0 + float(beam.ramp) * float(beam.max_stacks), "ramp_seconds": float(stats.interval) * float(beam.max_stacks),
+			"on_seconds": float(beam.active_seconds), "rest_seconds": float(beam.cooldown_seconds),
+			"turn_radius": float(beam.turn_radius)})
+	if "flame" in abilities:
+		var flame: Dictionary = abilities_cfg.flame
+		details.merge({"cone_deg": float(stats.get("cone_deg", 0.0)), "tick_damage": float(stats.damage) * float(flame.tick) / float(stats.interval),
+			"tick_dps": float(stats.damage) / float(stats.interval), "on_seconds": float(flame.active_seconds), "rest_seconds": float(flame.cooldown_seconds)})
+	if "burn" in abilities:
+		details.merge({"burn_seconds": float(abilities_cfg.burn.duration), "burn_dps": float(abilities_cfg.burn.dps)})
+	if int(stats.get("blades", 0)) > 0:
+		var blades: Dictionary = abilities_cfg.blades
+		details.merge({"blade_width": float(blades.blade_radius) * 2.0, "blade_turn": absf(float(blades.spin_deg))})
+	if float(stats.get("net_radius", 0.0)) > 0.0:
+		details.stop_seconds = float(abilities_cfg.net.stop_seconds)
+	if float(stats.get("hole_seconds", 0.0)) > 0.0:
+		details.merge({"hole_radius": float(abilities_cfg.hole.radius), "hole_hold_pct": float(abilities_cfg.hole.hold_factor) * 100.0})
+	return details
+
+
 ## One 제원 cell: `col` = a SPEC_COLUMNS entry; ranges ([min, max]) fill both slots of its format.
 static func spec_text(col: Array, value: Variant) -> String:
 	if typeof(value) == TYPE_ARRAY:
 		return col[2] % value
+	if is_inf(float(value)):
+		return "전체"
 	return "—" if col.size() > 3 and float(value) == 0.0 else col[2] % float(value)
 
 
@@ -330,7 +382,7 @@ static func _checks_section(checks: Dictionary) -> String:
 		return ""
 	var slots := int(checks.slots)
 	return "\n".join([
-		"<h2>성공 의도 조합</h2><p class=\"note\">클리어해야 하는 조합(최고 레벨 기술). 마지막 구간을 재생한 결과, 처리율은 스폰된 체력 중 깎은 비율.</p>",
+		"<h2>성공 의도 조합</h2><p class=\"note\">클리어해야 하는 조합(최고 레벨 기술). 마지막 구간을 재생한 결과, 처리율은 스폰된 체력 중 깎은 비율. 클리어 확률은 시드를 바꿔 여러 번 재생했을 때만 적는다.</p>",
 		_check_table(checks.get("win", []), true),
 		"<h2>실패 의도 조합</h2><p class=\"note\">단일 타워 %d개: 딜러 한 종류(최고 레벨 기술)만 슬롯 %d개에 둔 구성. 클리어하면 안 된다.</p>" % [slots, slots],
 		_check_table(checks.get("lose", []), false),
@@ -342,8 +394,17 @@ static func _check_table(rows: Array, meant_to_win: bool) -> String:
 		var won := float(r.values.won) > 0.0
 		var result := "클리어" if won else ("포화" if float(r.values.over) > 0.0 else "실패")
 		var miss := " class=\"miss\" title=\"의도와 다름\"" if won != meant_to_win else ""
-		return "<tr><th>%s%s</th><td>%.1f%%</td><td%s>%s</td><td>%d</td><td>%d초</td></tr>" % [r.label, STALE_TAG if r.get("stale", false) else "", float(r.values.rate) * 100.0, miss, result, roundi(float(r.values.left)), roundi(float(r.values.time))])
-	return "<div class=\"wrap\"><table class=\"plain num\"><thead><tr><th>구성</th><th>처리율</th><th>결과</th><th>남은 적</th><th>시간</th></tr></thead><tbody>%s</tbody></table></div>" % "".join(body)
+		return "<tr><th>%s%s</th><td>%.1f%%</td><td%s>%s</td><td>%d</td><td>%d초</td><td>%s</td></tr>" % [r.label, STALE_TAG if r.get("stale", false) else "", float(r.values.rate) * 100.0, miss, result, roundi(float(r.values.left)), roundi(float(r.values.time)), _odds_text(r.get("odds", {}))])
+	return "<div class=\"wrap\"><table class=\"plain num\"><thead><tr><th>구성</th><th>처리율</th><th>결과</th><th>남은 적</th><th>시간</th><th>클리어 확률</th></tr></thead><tbody>%s</tbody></table></div>" % "".join(body)
+
+
+## "3/5 (60%)" for a check replayed over 5 seeds that cleared 3 times; "—" when it was not.
+static func _odds_text(odds: Dictionary) -> String:
+	if odds.is_empty():
+		return "—"
+	var seeds := int(odds.seeds)
+	var wins := int(odds.wins)
+	return "%d/%d (%d%%)%s" % [wins, seeds, roundi(100.0 * wins / seeds), STALE_TAG if odds.get("stale", false) else ""]
 
 
 ## Per segment, one row per spawner: its track, count, group size and enemies (as the game spawns them).

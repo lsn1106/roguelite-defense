@@ -1,9 +1,11 @@
 {
   "seconds": 30,
   "sweep_marks": [90],
-  "stage_orbit_caps": [1000],
+  "stage_orbit_caps": [1000, 1000],
   "stage_checks": [
-    { "slots": 2, "win": [["gun:sniper", "missile:cluster"], ["gun:buckshot@elite>big", "missile:tractor"], ["missile:cluster", "slower:sticky:3", "gun:sniper:4"]] }
+    { "slots": 2, "win": [["gun:sniper", "missile:cluster"], ["gun:buckshot@elite>big", "missile:tractor"], ["missile:cluster", "slower:sticky:3", "gun:sniper:4"]] },
+    { "slots": 2, "win": [["crusher:flame", "laser:tesla"], ["laser:beam", "gauss:hole"], ["gauss:net", "crusher:blades"]],
+      "lose": [["gun:sniper", "missile:cluster"], ["gun:buckshot@elite>big", "missile:tractor"], ["missile:cluster", "slower:sticky:3", "gun:sniper:4"]] }
   ],
   "combos": [
     ["gun:buckshot", "missile:cluster"],
@@ -11,8 +13,18 @@
     ["gun:buckshot@elite>big", "missile:tractor"],
     ["gun:sniper", "missile:tractor"],
     ["missile:cluster", "slower:sticky"],
-    ["gun:buckshot", "slower:sticky"]
+    ["gun:buckshot", "slower:sticky"],
+    ["crusher:flame", "laser:tesla"],
+    ["laser:beam", "gauss:hole"],
+    ["gauss:net", "crusher:blades"]
   ],
+  "synergies": {
+    "crusher:flame+laser:tesla": "테슬라가 화상 걸린 적에게서 튀면 다음 적도 같은 화상에 걸린다. 화염이 부채꼴 안을 태워 두면 테슬라 전이가 화상을 부채꼴 밖까지 퍼뜨리고, 화상은 재생 적의 회복도 막는다.",
+    "laser:beam+gauss:hole": "관통레이저 표적이 블랙홀 안에 있으면 그 블랙홀 안의 적 모두가 빔과 같은 피해를 받는다. 블랙홀이 적을 붙잡아 모아 두는 동안 빔이 한꺼번에 태운다.",
+    "missile:cluster+slower:sticky": "끈끈이 선이 적을 느리게 해 뭉치게 하고, 집속탄 폭발이 선에 닿으면 그 근처 선이 한 번 더 폭발한다.",
+    "gun:buckshot+missile:tractor": "견인탄이 표적 주위를 돌며 주변 산탄을 붙잡아 표적 쪽으로 휘게 한다. 붙잡힌 산탄은 관통이 생기고 사거리를 쓰지 않는다.",
+    "gun:sniper+missile:tractor": "견인탄이 표적 주위를 돌며 주변 저격탄을 붙잡아 표적 쪽으로 휘게 한다. 붙잡힌 탄은 관통이 더 늘고 사거리를 쓰지 않는다."
+  },
   "scenarios": [
     { "id": "scattered", "name": "흩어짐", "desc": "130마리를 궤도 띠(0.45~1.0) 전체에 서로 간격이 최대가 되게 · 멈춰 있음",
       "rows": [{ "shape": "spread", "count": 130, "tracks": [0.45, 1.0] }] },

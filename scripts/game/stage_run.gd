@@ -14,6 +14,7 @@ extends RefCounted
 ##   {type: "flash", text}       short message
 ##   {type: "spin", grid, wins}  slot machine result (grid: 9 symbols; wins: [{line, symbol}])
 ##   {type: "offer"} / {type: "muzzle_choice"} / {type: "pick_closed"}   card pick UI
+##   {type: "segment", segment}  the next segment has just started, nothing of it played yet (the game pauses)
 ##   {type: "ended", summary}    run over; summary = {result, reason, stage, segment, cleared, shards, first_kills, run_time, level, log_path}
 ##                               reason: "clear", "overflow" or "timeout"
 
@@ -62,7 +63,7 @@ func _init(config: Dictionary, stage: int, run_seed: int, logger: RunLogger = nu
 	_check_stage(stage_info())
 	plan = WavePlanner.plan(WavePlanner.stage_enemies(cfg.enemies, stage_info()), stage_info().segments, stage_info().spawners)
 	loadout = CardPool.new_run(cfg)
-	_grant_towers(cfg.slot.get("start_towers", []))
+	_grant_towers(stage_info().get("start_towers", cfg.slot.get("start_towers", [])))
 	swarm = EnemySwarm.new(orbit, cfg.orbit, cfg.regen)
 	harvest = RunHarvest.new(cfg, stage_info(), run_seed + 2, claimed)
 	nudge_bank = int(cfg.slot.nudges_start)
@@ -198,6 +199,7 @@ func skip() -> bool:
 func _next_segment() -> void:
 	nudge_bank += int(cfg.slot.nudges_per_segment)
 	_start_segment(segment + 1)
+	_events.append({"type": "segment", "segment": segment})
 
 
 ## Moves on once the segment's time is up; returns true when that ended the stage (clear).
@@ -225,6 +227,27 @@ func fuse(from: int, into: int) -> bool:
 	loadout = loadout.merged({"build": build}, true)
 	var target: Dictionary = build.muzzles[TowerFusion.fused_index(from, into)]
 	_flash("융합: %s Lv%d" % [target.name, int(target.level)])
+	return true
+
+
+## Debug: adds a tower of `kind` whatever the 성도 or the stage allows. False for an unknown kind.
+func debug_add_tower(kind: String) -> bool:
+	if is_over() or not cfg.slot.towers.has(kind):
+		return false
+	_grant_towers([kind])
+	_flash("[디버그] %s 추가" % cfg.slot.towers[kind].name)
+	return true
+
+
+## Debug: raises tower `index` one level without material (the tech still has to be picked).
+func debug_level_up(index: int) -> bool:
+	if is_over() or index < 0 or index >= tower_count():
+		return false
+	var levels: Array = cfg.slot.fusion.xp_levels
+	if int(loadout.build.muzzles[index].get("level", 1)) >= TowerFusion.max_level(levels):
+		return false
+	loadout = loadout.merged({"build": TowerFusion.level_up(loadout.build, index, cfg.slot.fusion)}, true)
+	_flash("[디버그] %s Lv%d" % [loadout.build.muzzles[index].name, int(loadout.build.muzzles[index].level)])
 	return true
 
 

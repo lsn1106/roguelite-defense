@@ -108,7 +108,10 @@ static func with_upgrade(build: Dictionary, key: String, upgrade_cfg: Dictionary
 ## `patch_blast_mult` = a sticky line's blast damage as a factor of the blast that sets it off (tech level `blast_mult`),
 ## `patch_slow_pct` / `patch_seconds` / `patch_lines` = how much a sticky line slows (%), how long it stays on
 ## (tech level `on_seconds`; it is then off for the ability's `off_seconds`, so interval = on + off) and how many,
-## `hold_seconds` = how long a tractor missile holds a caught bullet. A tech's
+## `hold_seconds` = how long a tractor missile holds a caught bullet, `pull` = how far a gauss pulls (orbit scale,
+## times its level's `pull_mult`), `chains` = tesla jumps, `blades` / `blade_orbit` = how many blades circle the
+## base and how far out, `net_radius` = what a net catches around its target, `hole_seconds` = how long a black
+## hole lasts (all four from the tech's level). A tech's
 ## `levels` ({level: {interval?, shots?, spread?, pierce?, splash_radius?, bullet_radius?, pierce_bonus?}}) sets
 ## those values outright at that level; its `damage_mult` scales the damage at that level. `jitter` =
 ## [min, max] scatter in degrees, positive toward the target's motion: a tech's `jitter_deg` pair, else
@@ -145,6 +148,12 @@ static func muzzle_stats(build: Dictionary, index: int, tower_cfg: Dictionary, a
 		"patch_seconds": on_seconds,
 		"patch_lines": int(tech_level.get("lines", 0)) if is_sticky else 0,
 		"hold_seconds": float(abilities_cfg.tractor.hold_seconds) if "tractor" in muzzle.abilities else 0.0,
+		"pull": float(muzzle.get("pull", 0.0)) * float(growth.get("pull_mult", 1.0)),
+		"chains": int(tech_level.get("chains", 0)), "chain_decay": float(tech_level.get("chain_decay", 1.0)),
+		"cone_deg": float(tech_level.get("cone_deg", 0.0)),
+		"blades": int(tech_level.get("blades", 0)), "blade_orbit": float(tech_level.get("blade_orbit", 0.0)),
+		"net_radius": float(tech_level.get("net_radius", 0.0)),
+		"hole_seconds": float(tech_level.get("hole_seconds", 0.0)),
 		"jitter": _jitter(tech, tower_cfg),
 	}
 

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2. 촘촘한 궤도 · 요구 DPS</title><style>
+:root { --bg:#ffffff; --fg:#1c1f23; --muted:#5f6670; --line:#dde1e6; --heat:40 150 130; --up:#1a7f37; --down:#c62828; --demand:#d9480f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#15181c; --fg:#e6e8eb; --muted:#9aa3ad; --line:#2c3238; --heat:70 190 165; --up:#57d17a; --down:#ff7a7a; --demand:#ff8c42; } }
+:root[data-theme="dark"] { --bg:#15181c; --fg:#e6e8eb; --muted:#9aa3ad; --line:#2c3238; --heat:70 190 165; --up:#57d17a; --down:#ff7a7a; --demand:#ff8c42; }
+body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+main { max-width:1100px; margin:0 auto; padding:24px 16px 48px; }
+h1 { font-size:22px; margin:0 0 8px; } h2 { font-size:17px; margin:28px 0 8px; }
+.note { color:var(--muted); margin:4px 0 10px; }
+.wrap { overflow-x:auto; }
+table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
+th, td { padding:5px 10px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+th:first-child, table.plain td, table.plain:not(.num) th { text-align:left; }
+table.num td { text-align:right; }
+thead th { position:sticky; top:0; background:var(--bg); }
+th.group { text-align:center; border-bottom:1px solid var(--muted); position:relative; }
+.pic { display:none; position:fixed; top:16px; right:16px; z-index:5; border:1px solid var(--line); }  /* fixed: table wrappers scroll and would clip it */
+.pic img { display:block; width:320px; }
+th.group:hover .pic { display:block; }
+tr.first > * { border-top:2px solid var(--line); }
+table.heat td { background:rgb(var(--heat) / var(--a)); }
+.up { color:var(--up); } .down { color:var(--down); } .even { color:var(--muted); }
+.miss { color:var(--down); font-weight:600; }
+.stale { font-size:11px; font-weight:600; color:var(--down); border:1px solid currentColor; border-radius:4px; padding:0 4px; margin-left:4px; }
+nav.tabs { margin:0 0 16px; border-bottom:1px solid var(--line); }
+.tab-row { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+.tab-row + .tab-row { border-top:1px dashed var(--line); }
+.tab-label { width:56px; color:var(--muted); font-size:12px; }
+nav.tabs a { padding:8px 14px; text-decoration:none; color:var(--muted); border-bottom:2px solid transparent; margin-bottom:-1px; }
+nav.tabs a:hover { color:var(--fg); }
+nav.tabs a[aria-current] { color:var(--fg); font-weight:600; border-bottom-color:var(--fg); }
+nav.tabs .hint { margin-left:auto; color:var(--muted); font-size:12px; }
+a { color:inherit; }
+.tree { overflow-x:auto; margin:4px 0 12px; }
+.tree ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
+.tree li { display:flex; align-items:center; position:relative; padding:3px 0; }
+.tree li > ul { margin-left:28px; position:relative; }
+.tree li > ul::before { content:""; position:absolute; left:-28px; top:50%; width:14px; border-top:1px solid var(--muted); }
+.tree ul ul > li::before { content:""; position:absolute; left:-14px; top:50%; width:14px; border-top:1px solid var(--muted); }
+.tree ul ul > li::after { content:""; position:absolute; left:-14px; top:0; bottom:0; border-left:1px solid var(--muted); }
+.tree ul ul > li:first-child::after { top:50%; } .tree ul ul > li:last-child::after { bottom:50%; } .tree ul ul > li:only-child::after { display:none; }
+.tree button { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:4px 10px; cursor:pointer; white-space:nowrap; }
+.tree button span { color:var(--muted); margin-left:8px; font-variant-numeric:tabular-nums; }
+.tree button.on { border-color:var(--fg); font-weight:600; }
+.chip { font-style:normal; font-size:11px; margin-left:6px; padding:0 5px; border-radius:4px; border:1px solid var(--line); color:var(--muted); }
+.chip.strategy { color:var(--demand); border-color:currentColor; }
+h3 { font-size:15px; margin:18px 0 6px; }
+.tree.filtered button:not(.lit) { opacity:.4; } ul.explain { padding-left:20px; color:var(--fg); } ul.explain li { margin:4px 0; }
+svg { width:100%; max-width:720px; height:auto; display:block; margin:8px 0; }
+svg.meta { max-width:none; } svg .meta-link { stroke:var(--muted); stroke-width:2; }
+svg .meta-node rect { fill:var(--bg); stroke:var(--fg); stroke-width:1.5; } svg .meta-node.root rect { stroke:var(--up); stroke-width:2.5; }
+svg .meta-node text.name { fill:var(--fg); font-size:12px; font-weight:600; }
+svg text { fill:var(--muted); font-size:11px; } svg .axis { stroke:var(--line); } svg .demand { stroke:var(--demand); fill:none; stroke-width:2.5; }
+</style></head><body><main>
+<nav class="tabs"><div class="tab-row"><span class="tab-label">타워</span><a href="dps_gun.html">총</a><a href="dps_missile.html">미사일</a><a href="dps_slower.html">슬로워</a><a href="dps_laser.html">레이저</a><a href="dps_crusher.html">분쇄기</a><a href="dps_gauss.html">가우스</a><span class="hint">← → 로 이동</span></div><div class="tab-row"><span class="tab-label">스테이지</span><a href="dps_stage1.html">1. 외곽 궤도</a><a href="dps_stage2.html" aria-current="page">2. 촘촘한 궤도</a></div><div class="tab-row"><span class="tab-label">성도</span><a href="meta.html">성도</a></div></nav>
+<h1>2. 촘촘한 궤도 · 구간 요구 DPS</h1>
+<svg id="chart" viewBox="0 0 720 320" role="img" aria-label="구간 요구 DPS"></svg>
+<div class="wrap"><table class="plain num"><thead><tr><th>구간</th><th>스폰</th><th>정리</th><th>적 수</th><th>대형</th><th>요구 DPS</th></tr></thead><tbody><tr><td>1</td><td>30</td><td>10</td><td>90</td><td>0</td><td>30</td></tr><tr><td>2</td><td>30</td><td>10</td><td>129</td><td>0</td><td>43</td></tr><tr><td>3</td><td>30</td><td>10</td><td>196</td><td>0</td><td>65</td></tr><tr><td>4</td><td>45</td><td>15</td><td>495</td><td>11</td><td>188</td></tr><tr><td>5</td><td>45</td><td>15</td><td>805</td><td>14</td><td>296</td></tr><tr><td>6</td><td>45</td><td>15</td><td>1323</td><td>28</td><td>485</td></tr><tr><td>7</td><td>60</td><td>20</td><td>2184</td><td>49</td><td>606</td></tr><tr><td>8</td><td>60</td><td>20</td><td>3626</td><td>77</td><td>1012</td></tr><tr><td>9</td><td>90</td><td>60</td><td>6027</td><td>126</td><td>1111</td></tr></tbody></table></div>
+<h2>성공 의도 조합</h2><p class="note">클리어해야 하는 조합(최고 레벨 기술). 마지막 구간을 재생한 결과, 처리율은 스폰된 체력 중 깎은 비율. 클리어 확률은 시드를 바꿔 여러 번 재생했을 때만 적는다.</p>
+<div class="wrap"><table class="plain num"><thead><tr><th>구성</th><th>처리율</th><th>결과</th><th>남은 적</th><th>시간</th><th>클리어 확률</th></tr></thead><tbody><tr><th>화염 방사 + 테슬라</th><td>105.3%</td><td class="miss" title="의도와 다름">실패</td><td>14</td><td>150초</td><td>0/5 (0%)</td></tr><tr><th>관통레이저 + 블랙홀</th><td>112.1%</td><td>클리어</td><td>0</td><td>113초</td><td>3/5 (60%)</td></tr><tr><th>그물 + 칼날</th><td>103.3%</td><td>클리어</td><td>0</td><td>120초</td><td>5/5 (100%)</td></tr></tbody></table></div>
+<h2>실패 의도 조합</h2><p class="note">단일 타워 2개: 딜러 한 종류(최고 레벨 기술)만 슬롯 2개에 둔 구성. 클리어하면 안 된다.</p>
+<div class="wrap"><table class="plain num"><thead><tr><th>구성</th><th>처리율</th><th>결과</th><th>남은 적</th><th>시간</th><th>클리어 확률</th></tr></thead><tbody><tr><th>저격 ×2</th><td>7.7%</td><td>포화</td><td>1000</td><td>20초</td><td>0/5 (0%)</td></tr><tr><th>산탄 ×2</th><td>10.8%</td><td>포화</td><td>1006</td><td>26초</td><td>0/5 (0%)</td></tr><tr><th>집속탄 ×2</th><td>29.3%</td><td>포화</td><td>1004</td><td>45초</td><td>0/5 (0%)</td></tr><tr><th>테슬라 ×2</th><td>22.0%</td><td>포화</td><td>1000</td><td>39초</td><td>0/5 (0%)</td></tr><tr><th>관통레이저 ×2</th><td>12.4%</td><td>포화</td><td>1000</td><td>26초</td><td>0/5 (0%)</td></tr><tr><th>화염 방사 ×2</th><td>19.4%</td><td>포화</td><td>1004</td><td>33초</td><td>0/5 (0%)</td></tr><tr><th>칼날 ×2</th><td>9.0%</td><td>포화</td><td>1004</td><td>24초</td><td>0/5 (0%)</td></tr><tr><th>저격 + 집속탄</th><td>30.5%</td><td>포화</td><td>1003</td><td>43초</td><td>0/5 (0%)</td></tr><tr><th>산탄(엘리트>대형) + 견인탄</th><td>84.4%</td><td>포화</td><td>1001</td><td>87초</td><td>1/5 (20%)</td></tr><tr><th>집속탄 + 끈끈이 투척 Lv3 + 저격 Lv4</th><td>25.7%</td><td>포화</td><td>1000</td><td>39초</td><td>0/5 (0%)</td></tr></tbody></table></div>
+<h2>등장 적</h2><div class="wrap"><table class="plain num"><thead><tr><th>적</th><th>체력</th><th>속도</th><th>크기</th><th>등장</th><th>마지막 구간 수</th><th>처치 보상</th><th>특징</th></tr></thead><tbody><tr><th>일반</th><td>10</td><td>80</td><td>8</td><td>1구간부터</td><td>3828</td><td>첫 처치 별가루 1</td><td>기준치</td></tr><tr><th>고속</th><td>10</td><td>160</td><td>6</td><td>2구간부터</td><td>1911</td><td>—</td><td>빠름 · 근접 구간을 빨리 통과</td></tr><tr><th>재생</th><td>120</td><td>70</td><td>8</td><td>4구간부터</td><td>161</td><td>—</td><td>한동안 안 맞으면 주변까지 회복</td></tr><tr><th>대형</th><td>180</td><td>45</td><td>14</td><td>4구간부터</td><td>126</td><td>첫 처치 별가루 1</td><td>고체력 · 느림</td></tr><tr><th>엘리트</th><td>600</td><td>55</td><td>12</td><td>5·8·9구간</td><td>1</td><td>골드 5 · 첫 처치 별가루 2</td><td>매우 튼튼함 · 처치 시 골드, 첫 처치 시 별가루</td></tr></tbody></table></div>
+<h2>스폰 계획</h2>
+<p class="note">config 그대로 게임이 쓰는 스폰 계획. 적 수와 구성은 매 판 같고, 나오는 순서와 타이밍만 판마다 다르다. 묶음 = 한 번에 연달아 나오는 적 수.</p>
+<div class="wrap"><table class="plain"><thead><tr><th>구간</th><th>스포너</th><th>궤도</th><th>수</th><th>묶음</th><th>적</th></tr></thead><tbody><tr class="first"><td>1</td><td>s1</td><td>r1</td><td>30</td><td>3</td><td>일반 30</td></tr><tr><td></td><td>s2</td><td>r2</td><td>30</td><td>3</td><td>일반 30</td></tr><tr><td></td><td>s3</td><td>r3</td><td>30</td><td>3</td><td>일반 30</td></tr><tr class="first"><td>2</td><td>s1</td><td>r1</td><td>43</td><td>3</td><td>일반 28 · 고속 15</td></tr><tr><td></td><td>s2</td><td>r2</td><td>43</td><td>3</td><td>일반 29 · 고속 14</td></tr><tr><td></td><td>s3</td><td>r3</td><td>43</td><td>3</td><td>일반 29 · 고속 14</td></tr><tr class="first"><td>3</td><td>s1</td><td>r1</td><td>49</td><td>3</td><td>일반 33 · 고속 16</td></tr><tr><td></td><td>s2</td><td>r2</td><td>49</td><td>3</td><td>일반 33 · 고속 16</td></tr><tr><td></td><td>s3</td><td>r3</td><td>49</td><td>3</td><td>일반 33 · 고속 16</td></tr><tr><td></td><td>s4</td><td>r4</td><td>49</td><td>3</td><td>일반 33 · 고속 16</td></tr><tr class="first"><td>4</td><td>s2</td><td>r2</td><td>99</td><td>4~7</td><td>일반 62 · 고속 31 · 재생 3 · 대형 3</td></tr><tr><td></td><td>s3</td><td>r3</td><td>99</td><td>4~7</td><td>일반 63 · 고속 31 · 재생 3 · 대형 2</td></tr><tr><td></td><td>s4</td><td>r4</td><td>99</td><td>4~7</td><td>일반 63 · 고속 31 · 재생 3 · 대형 2</td></tr><tr><td></td><td>s5</td><td>r5</td><td>99</td><td>4~7</td><td>일반 63 · 고속 31 · 재생 3 · 대형 2</td></tr><tr><td></td><td>s6</td><td>r6</td><td>99</td><td>4~7</td><td>일반 63 · 고속 31 · 재생 3 · 대형 2</td></tr><tr class="first"><td>5</td><td>s1</td><td>r1</td><td>115</td><td>4~7</td><td>일반 73 · 고속 36 · 재생 3 · 대형 2 · 엘리트 1</td></tr><tr><td></td><td>s2</td><td>r2</td><td>115</td><td>4~7</td><td>일반 73 · 고속 37 · 재생 3 · 대형 2</td></tr><tr><td></td><td>s3</td><td>r3</td><td>115</td><td>4~7</td><td>일반 73 · 고속 37 · 재생 3 · 대형 2</td></tr><tr><td></td><td>s4</td><td>r4</td><td>115</td><td>4~7</td><td>일반 73 · 고속 37 · 재생 3 · 대형 2</td></tr><tr><td></td><td>s5</td><td>r5</td><td>115</td><td>4~7</td><td>일반 73 · 고속 37 · 재생 3 · 대형 2</td></tr><tr><td></td><td>s6</td><td>r6</td><td>115</td><td>4~7</td><td>일반 73 · 고속 37 · 재생 3 · 대형 2</td></tr><tr><td></td><td>s7</td><td>r7</td><td>115</td><td>4~7</td><td>일반 73 · 고속 37 · 재생 3 · 대형 2</td></tr><tr class="first"><td>6</td><td>s1</td><td>r1</td><td>189</td><td>8~15</td><td>일반 120 · 고속 60 · 재생 5 · 대형 4</td></tr><tr><td></td><td>s2</td><td>r2</td><td>189</td><td>8~15</td><td>일반 120 · 고속 60 · 재생 5 · 대형 4</td></tr><tr><td></td><td>s3</td><td>r3</td><td>189</td><td>8~15</td><td>일반 120 · 고속 60 · 재생 5 · 대형 4</td></tr><tr><td></td><td>s4</td><td>r4</td><td>189</td><td>8~15</td><td>일반 120 · 고속 60 · 재생 5 · 대형 4</td></tr><tr><td></td><td>s5</td><td>r5</td><td>189</td><td>8~15</td><td>일반 120 · 고속 60 · 재생 5 · 대형 4</td></tr><tr><td></td><td>s6</td><td>r6</td><td>189</td><td>8~15</td><td>일반 120 · 고속 60 · 재생 5 · 대형 4</td></tr><tr><td></td><td>s7</td><td>r7</td><td>189</td><td>8~15</td><td>일반 120 · 고속 60 · 재생 5 · 대형 4</td></tr><tr class="first"><td>7</td><td>s1</td><td>r1</td><td>312</td><td>8~15</td><td>일반 198 · 고속 99 · 재생 8 · 대형 7</td></tr><tr><td></td><td>s2</td><td>r2</td><td>312</td><td>8~15</td><td>일반 198 · 고속 99 · 재생 8 · 대형 7</td></tr><tr><td></td><td>s3</td><td>r3</td><td>312</td><td>8~15</td><td>일반 198 · 고속 99 · 재생 8 · 대형 7</td></tr><tr><td></td><td>s4</td><td>r4</td><td>312</td><td>8~15</td><td>일반 198 · 고속 99 · 재생 8 · 대형 7</td></tr><tr><td></td><td>s5</td><td>r5</td><td>312</td><td>8~15</td><td>일반 198 · 고속 99 · 재생 8 · 대형 7</td></tr><tr><td></td><td>s6</td><td>r6</td><td>312</td><td>8~15</td><td>일반 198 · 고속 99 · 재생 8 · 대형 7</td></tr><tr><td></td><td>s7</td><td>r7</td><td>312</td><td>8~15</td><td>일반 198 · 고속 99 · 재생 8 · 대형 7</td></tr><tr class="first"><td>8</td><td>s1</td><td>r1</td><td>518</td><td>8~15</td><td>일반 328 · 고속 164 · 재생 14 · 대형 11 · 엘리트 1</td></tr><tr><td></td><td>s2</td><td>r2</td><td>518</td><td>8~15</td><td>일반 329 · 고속 164 · 재생 14 · 대형 11</td></tr><tr><td></td><td>s3</td><td>r3</td><td>518</td><td>8~15</td><td>일반 329 · 고속 164 · 재생 14 · 대형 11</td></tr><tr><td></td><td>s4</td><td>r4</td><td>518</td><td>8~15</td><td>일반 329 · 고속 164 · 재생 14 · 대형 11</td></tr><tr><td></td><td>s5</td><td>r5</td><td>518</td><td>8~15</td><td>일반 329 · 고속 164 · 재생 14 · 대형 11</td></tr><tr><td></td><td>s6</td><td>r6</td><td>518</td><td>8~15</td><td>일반 329 · 고속 164 · 재생 14 · 대형 11</td></tr><tr><td></td><td>s7</td><td>r7</td><td>518</td><td>8~15</td><td>일반 329 · 고속 164 · 재생 14 · 대형 11</td></tr><tr class="first"><td>9</td><td>s1</td><td>r1</td><td>861</td><td>8~15</td><td>일반 546 · 고속 273 · 재생 23 · 대형 18 · 엘리트 1</td></tr><tr><td></td><td>s2</td><td>r2</td><td>861</td><td>8~15</td><td>일반 547 · 고속 273 · 재생 23 · 대형 18</td></tr><tr><td></td><td>s3</td><td>r3</td><td>861</td><td>8~15</td><td>일반 547 · 고속 273 · 재생 23 · 대형 18</td></tr><tr><td></td><td>s4</td><td>r4</td><td>861</td><td>8~15</td><td>일반 547 · 고속 273 · 재생 23 · 대형 18</td></tr><tr><td></td><td>s5</td><td>r5</td><td>861</td><td>8~15</td><td>일반 547 · 고속 273 · 재생 23 · 대형 18</td></tr><tr><td></td><td>s6</td><td>r6</td><td>861</td><td>8~15</td><td>일반 547 · 고속 273 · 재생 23 · 대형 18</td></tr><tr><td></td><td>s7</td><td>r7</td><td>861</td><td>8~15</td><td>일반 547 · 고속 273 · 재생 23 · 대형 18</td></tr></tbody></table></div>
+<h2>구간별 골드·당첨</h2>
+<div class="wrap"><table class="plain num"><thead><tr><th>구간</th><th>골드</th><th>누적 스핀</th><th>누적 당첨 3종</th><th>누적 당첨 6종</th><th>누적 별가루</th></tr></thead><tbody><tr><td>1</td><td>30</td><td>12</td><td>2.3</td><td>4.6</td><td>2</td></tr><tr><td>2</td><td>30</td><td>18</td><td>3.6</td><td>7.2</td><td>3</td></tr><tr><td>3</td><td>30</td><td>24</td><td>4.9</td><td>9.8</td><td>4</td></tr><tr><td>4</td><td>30</td><td>30</td><td>6.2</td><td>12.3</td><td>6</td></tr><tr><td>5</td><td>35</td><td>37</td><td>7.7</td><td>15.2</td><td>9</td></tr><tr><td>6</td><td>30</td><td>43</td><td>9.0</td><td>17.8</td><td>10</td></tr><tr><td>7</td><td>30</td><td>49</td><td>10.3</td><td>20.4</td><td>11</td></tr><tr><td>8</td><td>35</td><td>56</td><td>11.8</td><td>23.3</td><td>12</td></tr><tr><td>9</td><td>35</td><td>63</td><td>13.3</td><td>26.2</td><td>16</td></tr></tbody></table></div>
+<ul class="explain">
+<li><b>골드</b> = 그 구간 적을 다 잡았을 때의 처치 예산 + 구간 정리 보너스 + 엘리트 같은 종류별 보상. 시작 골드 30는 1구간 스핀에 들어간다(성도 강화 전).</li>
+<li><b>스핀</b> = 남은 골드까지 합쳐 ÷ 스핀 비용 5. 남는 골드는 다음 구간으로 넘어간다.</li>
+<li><b>당첨</b> = 얻는 타워 수. 릴(지금 config 그대로, 타워 2종 + 조커)에서 N종만 당첨되고 나머지는 X일 때(N종은 config 순서로 앞에서부터, X 무게 합은 최대 max_x_weight), 스핀 × 스핀당 평균 + 넛지 × 넛지당 평균(3종 0.17 · 0.27, 6종 0.34 · 0.50). 넛지는 적립분이 있으면 스핀마다 1번, 그 스핀에서 평균이 가장 높은 열에 쓴다고 본다. 스핀당 평균은 줄마다 당첨 확률을 더한 정확한 값(8줄 × (타워마다 (p+조커)³ − 조커³ + 조커³ × 종류 수)), 넛지당 평균은 판을 여러 개 뽑아(슬롯머신 코드 그대로) 열마다 새 칸의 기댓값을 계산한 값(넛지한 열을 지나는 6줄만 판정). 타워 수 상한(슬롯 잠김)은 넣지 않았다.</li>
+<li><b>별가루</b> = 처음 깰 때 받는 누적: 구간을 처음 넘긴 보상 + 적 종류별 첫 처치 보상. 마지막 구간은 구간 보상 대신 스테이지 클리어 보너스. 다시 하면 이미 받은 것은 안 준다.</li></ul>
+<h2>구간 요구 DPS란</h2><ul class="explain">
+<li><b>요구 DPS</b> = 그 구간에 스폰되는 적 체력 합 ÷ 그 구간 스폰 시간(표의 스폰 열, 구간마다 다르다). 스폰이 끝나면 정리 시간이 지나고 다음 구간이 시작된다.</li>
+<li>타워가 이만큼 깎으면 적이 나오는 속도만큼 처리해 궤도에 쌓이지 않는다. 모자라면 적이 쌓이고, 궤도 상한(기본 30, 성도로 늘림)에 닿으면 실패.</li>
+<li>구간마다 정리 시간 동안 쌓인 적을 처리할 수 있어서, 조금 모자라도 버틸 수 있다. 마지막 구간의 정리 시간 60초는 스테이지 시간 제한이다(그때까지 다 못 잡으면 실패).</li>
+<li>가로선은 아래 두 표의 조합 중 마지막 구간 재생에서 가장 센 4개의 DPS(깎은 체력 ÷ 스폰 시간). 곡선이 가로선 위로 올라가는 구간부터 그 조합은 쌓이기 시작한다.</li></ul>
+</main><script>const DATA = {"combos":[{"label":"화염 방사 + 테슬라","value":1169.7},{"label":"관통레이저 + 블랙홀","value":1245.6},{"label":"그물 + 칼날","value":1147.6},{"label":"저격 ×2","value":85.5},{"label":"산탄 ×2","value":120.0},{"label":"집속탄 ×2","value":325.5},{"label":"테슬라 ×2","value":244.4},{"label":"관통레이저 ×2","value":137.8},{"label":"화염 방사 ×2","value":215.2},{"label":"칼날 ×2","value":100.1},{"label":"저격 + 집속탄","value":338.9},{"label":"산탄(엘리트>대형) + 견인탄","value":937.3},{"label":"집속탄 + 끈끈이 투척 Lv3 + 저격 Lv4","value":285.4}],"demand":[30.0,43.0,65.3333333333333,188.222222222222,296.222222222222,485.333333333333,605.5,1012.0,1111.0]};
+
+const CURRENT = document.querySelector('nav.tabs a[aria-current]');
+const TABS = CURRENT ? [...CURRENT.parentElement.querySelectorAll('a')] : [];
+document.addEventListener('keydown', (e) => {
+  if (e.altKey || e.metaKey || e.ctrlKey || e.target.closest('input, select, textarea, button')) return;
+  const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+  const next = TABS[TABS.indexOf(CURRENT) + step];
+  if (step !== 0 && next) location.href = next.href;
+});
+
+
+const TOP_LINES = 4;  // strongest combos in the replay
+const COLORS = ['#3b82f6', '#a855f7', '#10b981', '#eab308', '#ec4899'];
+function draw() {
+  const svg = document.getElementById('chart');
+  const w = 720, h = 320, left = 48, right = 150, top = 12, bottom = 32;
+  const lines = DATA.combos.slice().sort((a, b) => b.value - a.value).slice(0, TOP_LINES);
+  const peak = Math.max(...DATA.demand, ...lines.map((l) => l.value)) * 1.2;
+  const y = (v) => top + (h - top - bottom) * (1 - Math.log10(Math.max(v, 1)) / Math.log10(peak));
+  const x = (i) => left + (w - left - right) * i / (DATA.demand.length - 1);
+  let out = '';
+  for (let p = 1; p <= peak; p *= 10) out += `<line class="axis" x1="${left}" x2="${w - right}" y1="${y(p)}" y2="${y(p)}"/><text x="${left - 6}" y="${y(p) + 4}" text-anchor="end">${p}</text>`;
+  DATA.demand.forEach((_, i) => out += `<text x="${x(i)}" y="${h - 12}" text-anchor="middle">${i + 1}</text>`);
+  out += `<polyline class="demand" points="${DATA.demand.map((v, i) => `${x(i)},${y(v)}`).join(' ')}"/>`;
+  out += `<text x="${x(DATA.demand.length - 1) + 6}" y="${y(DATA.demand[DATA.demand.length - 1]) + 4}" style="fill:var(--demand)">요구</text>`;
+  lines.forEach((l, i) => {
+    const c = COLORS[i % COLORS.length];
+    out += `<line x1="${left}" x2="${w - right}" y1="${y(l.value)}" y2="${y(l.value)}" stroke="${c}" stroke-width="2" stroke-dasharray="6 4"/>`;
+    out += `<text x="${w - right + 6}" y="${y(l.value) + 4 + i * 2}" style="fill:${c}">${l.label.split(' (')[0]} ${Math.round(l.value)}</text>`;
+  });
+  svg.innerHTML = out;
+}
+draw();
+</script></body></html>

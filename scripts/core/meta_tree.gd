@@ -4,7 +4,8 @@ extends RefCounted
 ## config overlay that turns owned nodes into run parameters.
 ## Tree: {root: node_id, nodes: [Node]}
 ## Node: {id, name, desc, cost (shards; not on the root), pos: [x, y], links: [node_id] (both ways),
-##        effect?: {op: "mult"|"add"|"set"|"max", paths: ["dotted.config.path"], value, min?}}
+##        effect?: {op: "mult"|"add"|"set"|"max", paths: ["dotted.config.path"], value, min?},
+##        clear_stage?: stage number (1-based) that must be cleared before the node can be bought}
 ## The root is owned from the start. A node's prerequisites are its neighbours one link closer to the root;
 ## it can be bought, for its own fixed cost, once all of them are owned (AND). Neighbours of owned nodes show
 ## even while locked.
@@ -88,12 +89,18 @@ static func prerequisites(tree: Dictionary, node_id: String) -> Array:
 	return neighbors(tree, node_id).filter(func(id): return int(depth.get(id, -1)) == int(depth[node_id]) - 1)
 
 
-## Not owned yet, reached from the root, with every prerequisite owned.
+## Not owned yet, reached from the root, with every prerequisite owned and its `clear_stage` cleared.
 static func is_available(meta: Dictionary, tree: Dictionary, node_id: String) -> bool:
-	if node(tree, node_id).is_empty() or is_owned(meta, tree, node_id):
+	if node(tree, node_id).is_empty() or is_owned(meta, tree, node_id) or not is_stage_met(meta, tree, node_id):
 		return false
 	var needed := prerequisites(tree, node_id)
 	return not needed.is_empty() and needed.all(func(id): return is_owned(meta, tree, id))
+
+
+## True when the node names no `clear_stage` or that stage has been cleared.
+static func is_stage_met(meta: Dictionary, tree: Dictionary, node_id: String) -> bool:
+	var stage := int(node(tree, node_id).get("clear_stage", 0))
+	return stage <= 0 or MetaState.clears(meta, stage - 1) > 0
 
 
 ## Owned nodes and their neighbours (locked ones too); the rest stay hidden.

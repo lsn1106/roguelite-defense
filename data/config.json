@@ -4,7 +4,7 @@
     "a": 480,
     "b": 210,
     "pull_floor": 0.25,
-    "return_speed": 0.05,
+    "return_speed": 0,
     "lane": 12,
     "wobble": 5,
     "wobble_speed": 1.5
@@ -122,6 +122,7 @@
       "color": "#a0e0ff",
       "cone_deg": 70,
       "slowed_bonus": 1.5,
+      "chill_seconds": 2,
       "max_picks": 0
     },
     "tractor": {
@@ -135,7 +136,14 @@
       "circle_radius": 30,
       "circle_seconds": 3,
       "max_picks": 0
-    }
+    },
+    "chain": { "name": "전이", "desc": "맞은 적에서 가장 가까운 적에게 한 박자씩 늦게 차례로 튐 · 튈 때마다 약해짐 · 냉기 걸린 적에게는 약해지지 않고 더 멀리 튐 · 화상 걸린 적에게서 튀면 다음 적도 화상", "color": "#80c0ff", "radius": 90, "chill_radius_mult": 1.6, "hop_seconds": 0.017, "max_picks": 0 },
+    "beam": { "name": "관통 빔", "desc": "사거리 안에 적이 있는 동안 꺼지지 않는 빔 · 기지를 도는 발사체에서 표적까지 뻗어 빔 위의 적을 모두 맞힘 · 적과 발사체가 움직이면 빔이 감겨 호, S자, 고리를 그림 · 모양은 버티다가 한 번에 바뀜 · 한동안 켜진 뒤 잠시 꺼지고 그동안 쌓인 강화를 잃음 · 표적이 바뀌면 끝은 즉시 옮겨 감 · 표적이 블랙홀 안에 있으면 그 블랙홀 안의 적 모두에게 같은 피해 · 같은 표적을 계속 비추면 강해짐", "color": "#ff90e0", "width": 16, "ramp": 0.15, "max_stacks": 10, "active_seconds": 10.0, "cooldown_seconds": 3.0, "emitter_radius": 12, "emitter_seconds": 4.0, "wind": 0.8, "turn_radius": 0.3, "min_radius": 30, "keep_slack": 0.3, "max_length": 3.0, "loop_after": 90, "max_loops": 1, "loop_size": 0.6, "loop_roll": 1.2, "loop_at": 0.5, "bound": 1.15, "path_step": 8, "tick": 0.1, "max_picks": 0 },
+    "flame": { "name": "화염", "desc": "가까운 부채꼴 범위에 계속 불길 · 불길은 표적 쪽으로 천천히 돌아감 · 화상 · 한동안 켜진 뒤 잠시 꺼짐", "color": "#ff8030", "aim_turn": 45, "tick": 0.1, "active_seconds": 10.0, "cooldown_seconds": 3.0, "max_picks": 0 },
+    "burn": { "name": "화상", "desc": "지속 피해 · 재생 회복 차단 (독과 같은 상태)", "color": "#ff8030", "duration": 10.0, "dps": 6.0, "max_picks": 0 },
+    "blades": { "name": "칼날", "desc": "기지에서 뻗어 도는 칼날이 닿는 적을 벰", "color": "#e0e0e0", "blade_radius": 18, "spin_deg": -180, "max_picks": 0 },
+    "net": { "name": "그물", "desc": "표적 주변 적을 함께 안쪽으로 당기고 잠깐 멈춤", "color": "#c0a0ff", "stop_seconds": 0.8, "max_picks": 0 },
+    "hole": { "name": "블랙홀", "desc": "표적 쪽으로 날아가 멈춘 자리에서 주변 적을 붙잡아 나선으로 돌리며 천천히 빨아들임", "color": "#6040c0", "range": 300, "radius": 140, "spin_speed": 2.0, "inward_speed": 40, "hold_factor": 0.3, "return_speed": 0.2, "max_picks": 0 }
   },
   "upgrades": {
     "tower_damage": {
@@ -198,19 +206,19 @@
       "speed": 160,
       "radius": 6,
       "color": "#f0e040",
-      "unlock": 2,
+      "unlock": 1,
       "weight": 2,
       "xp": 1
     },
     "regen": {
       "name": "재생",
       "desc": "한동안 안 맞으면 주변까지 회복",
-      "hp": 30,
+      "hp": 120,
       "speed": 70,
       "radius": 8,
       "color": "#60e0a0",
-      "unlock": 4,
-      "weight": 2,
+      "unlock": 3,
+      "weight": 0.167,
       "regen": true,
       "xp": 2
     },
@@ -265,6 +273,37 @@
         { "spawn_seconds": 90, "clear_seconds": 60, "spawns": { "outer_e": 4196, "inner_e": 1798, "core_e": 30 }, "group": [8, 15], "fixed": { "elite": 1 } }
       ]
     }
+,
+    {
+      "name": "2. 촘촘한 궤도",
+      "enemies": ["normal", "fast", "regen", "big", "elite"],
+      "enemy_mix": { "big": { "weight": 0.13 } },
+      "towers": ["gun", "missile", "slower", "laser", "crusher", "gauss"],
+      "start_towers": ["laser"],
+      "hp_mult": 1,
+      "clear_bonus": 4,
+      "tracks": { "r1": 0.35, "r2": 0.46, "r3": 0.57, "r4": 0.68, "r5": 0.79, "r6": 0.9, "r7": 1.0 },
+      "spawners": {
+        "s1": { "track": "r1", "angle": 0 },
+        "s2": { "track": "r2", "angle": 51 },
+        "s3": { "track": "r3", "angle": 103 },
+        "s4": { "track": "r4", "angle": 154 },
+        "s5": { "track": "r5", "angle": 206 },
+        "s6": { "track": "r6", "angle": 257 },
+        "s7": { "track": "r7", "angle": 309 }
+      },
+      "segments": [
+        { "spawn_seconds": 30, "clear_seconds": 10, "spawns": { "s1": 30, "s2": 30, "s3": 30 }, "group": [3, 3], "shards": 1 },
+        { "spawn_seconds": 30, "clear_seconds": 10, "spawns": { "s1": 43, "s2": 43, "s3": 43 }, "group": [3, 3], "shards": 1 },
+        { "spawn_seconds": 30, "clear_seconds": 10, "spawns": { "s1": 49, "s2": 49, "s3": 49, "s4": 49 }, "group": [3, 3], "shards": 1 },
+        { "spawn_seconds": 45, "clear_seconds": 15, "spawns": { "s2": 99, "s3": 99, "s4": 99, "s5": 99, "s6": 99 }, "group": [4, 7], "shards": 1 },
+        { "spawn_seconds": 45, "clear_seconds": 15, "spawns": { "s1": 115, "s2": 115, "s3": 115, "s4": 115, "s5": 115, "s6": 115, "s7": 115 }, "group": [4, 7], "shards": 1, "fixed": { "elite": 1 } },
+        { "spawn_seconds": 45, "clear_seconds": 15, "spawns": { "s1": 189, "s2": 189, "s3": 189, "s4": 189, "s5": 189, "s6": 189, "s7": 189 }, "group": [8, 15], "shards": 1 },
+        { "spawn_seconds": 60, "clear_seconds": 20, "spawns": { "s1": 312, "s2": 312, "s3": 312, "s4": 312, "s5": 312, "s6": 312, "s7": 312 }, "group": [8, 15], "shards": 1 },
+        { "spawn_seconds": 60, "clear_seconds": 20, "spawns": { "s1": 518, "s2": 518, "s3": 518, "s4": 518, "s5": 518, "s6": 518, "s7": 518 }, "group": [8, 15], "shards": 1, "fixed": { "elite": 1 } },
+        { "spawn_seconds": 90, "clear_seconds": 60, "spawns": { "s1": 861, "s2": 861, "s3": 861, "s4": 861, "s5": 861, "s6": 861, "s7": 861 }, "group": [8, 15], "fixed": { "elite": 1 } }
+      ]
+    }
   ],
   "gold": {
     "start": 30,
@@ -279,7 +318,7 @@
     "cost": 5,
     "max_towers": 2,
     "joker": "joker",
-    "joker_weight": 0.5,
+    "joker_weight": 0.195,
     "max_x_weight": 4,
     "joker_color": "#ffffff",
     "towers": {
@@ -345,15 +384,25 @@
           "frost": { "targeting": "closest", "concept": {"hit": "area", "role": "support"}, "name": "얼음분사", "desc": "가까운 적들에게 부채꼴로 냉기 · 감속 · 느려진 적에게 추가 피해", "range_mult": 0.45, "damage_mult": 1.5, "abilities": ["frost"] }
         }
       },
-      "laser": {
+      "laser": { "locked": true,
+        "targeting": "first",
+        "concept": {"hit": "single", "role": "dealer"},
         "name": "레이저",
         "short": "레",
         "weight": 1,
         "color": "#ff60c0",
         "abilities": ["laser"],
-        "range": 360
+        "range": 360,
+        "growth": [{ "damage_mult": 1.0, "interval_mult": 1.0 }, { "damage_mult": 1.5, "interval_mult": 0.9 }, { "damage_mult": 2.2, "interval_mult": 0.8 }, { "damage_mult": 3.2, "interval_mult": 0.65 }, { "damage_mult": 4.5, "interval_mult": 0.5 }],
+        "techs": {
+          "tesla": { "concept": {"hit": "multi", "role": "dealer"}, "name": "테슬라", "desc": "맞은 적에서 가까운 적으로 한 박자씩 늦게 여러 번 튐 · 튈 때마다 약해짐 · 냉기 걸린 적에게는 약해지지 않고 더 멀리 · 화상을 옮김", "damage_mult": 1.7, "interval_mult": 2.5, "abilities": ["chain"],
+            "levels": { "3": { "chains": 9, "chain_decay": 0.9 }, "4": { "chains": 12, "chain_decay": 0.93 }, "5": { "chains": 18, "chain_decay": 0.96 } } },
+          "beam": { "concept": {"hit": "multi", "role": "dealer"}, "name": "관통레이저", "desc": "표적까지 휘어지며 뻗는 빔 · 빔 위의 적을 모두 맞힘 · 같은 표적을 계속 비추면 강해짐 · 한동안 켜진 뒤 잠시 꺼짐", "damage_mult": 2.25, "interval_mult": 1.5, "abilities": ["beam"], "prefer": ["elite", "big"] }
+        }
       },
-      "crusher": {
+      "crusher": { "locked": true,
+        "targeting": "closest",
+        "concept": {"hit": "area", "role": "dealer"},
         "name": "분쇄기",
         "short": "분",
         "weight": 1,
@@ -361,17 +410,34 @@
         "abilities": [],
         "attack": "melee",
         "range": 90,
-        "interval_mult": 1.5
+        "damage_mult": 3.0,
+        "interval_mult": 1.5,
+        "growth": [{ "damage_mult": 1.0, "interval_mult": 1.0 }, { "damage_mult": 1.6, "interval_mult": 0.9 }, { "damage_mult": 2.5, "interval_mult": 0.8 }, { "damage_mult": 3.8, "interval_mult": 0.65 }, { "damage_mult": 5.5, "interval_mult": 0.5 }],
+        "techs": {
+          "flame": { "attack": "shot", "targeting": "closest", "concept": {"hit": "area", "role": "dealer"}, "name": "화염 방사", "desc": "가까운 적들에게 부채꼴로 계속 불길 · 화상(오래가는 지속 피해, 재생 차단) · 레벨마다 부채꼴이 넓어짐 · 한동안 켜진 뒤 잠시 꺼짐", "range_mult": 1.78, "damage_mult": 0.3, "interval_mult": 0.5, "abilities": ["flame", "burn"],
+            "levels": { "3": { "cone_deg": 60 }, "4": { "cone_deg": 90 }, "5": { "cone_deg": 120 } } },
+          "blades": { "attack": "blades", "concept": {"hit": "multi", "role": "dealer"}, "name": "칼날", "desc": "기지에서 뻗은 칼날이 적 진행 반대 방향으로 돌며 지나가는 적을 한 번씩 벰 · 레벨마다 칼날 수와 길이 증가", "damage_mult": 0.333, "abilities": ["blades"],
+            "levels": { "3": { "blades": 2, "blade_orbit": 80 }, "4": { "blades": 3, "blade_orbit": 90 }, "5": { "blades": 4, "blade_orbit": 100 } } }
+        }
       },
-      "gauss": {
+      "gauss": { "locked": true,
+        "targeting": "first",
+        "concept": {"hit": "single", "role": "support"},
         "name": "가우스",
         "short": "가",
         "weight": 1,
         "color": "#a080ff",
         "abilities": [],
         "attack": "pull",
-        "pull": 0.25,
-        "interval_mult": 2.5
+        "pull": 0.225,
+        "interval_mult": 2.5,
+        "growth": [{ "interval_mult": 1.0, "pull_mult": 1.0 }, { "interval_mult": 0.9, "pull_mult": 1.2 }, { "interval_mult": 0.8, "pull_mult": 1.4 }, { "interval_mult": 0.7, "pull_mult": 1.6 }, { "interval_mult": 0.6, "pull_mult": 1.8 }],
+        "techs": {
+          "net": { "concept": {"hit": "none", "role": "support"}, "name": "그물", "desc": "표적 주변 적 여럿을 함께 안쪽으로 당기고 잠깐 멈춤 · 레벨마다 그물 범위 증가", "abilities": ["net"], "interval_mult": 1.0,
+            "levels": { "3": { "net_radius": 60 }, "4": { "net_radius": 80 }, "5": { "net_radius": 100 } } },
+          "hole": { "attack": "hole", "prefer": ["elite", "big"], "concept": {"hit": "none", "role": "support"}, "name": "블랙홀", "desc": "표적 쪽으로 날아가 멈춘 자리에서 주변 적을 붙잡아 나선으로 돌리며 천천히 빨아들임 · 레벨마다 지속 시간 증가", "interval_mult": 12.0, "abilities": ["hole"],
+            "levels": { "3": { "hole_seconds": 6 }, "4": { "hole_seconds": 8 }, "5": { "hole_seconds": 10 } } }
+        }
       },
       "mine": {
         "name": "광산",

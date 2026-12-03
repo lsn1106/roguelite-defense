@@ -7,6 +7,8 @@ const SUITES := [
 	"res://tests/test_combat.gd",
 	"res://tests/test_slot.gd",
 	"res://tests/test_fusion.gd",
+	"res://tests/test_beam_arc.gd",
+	"res://tests/test_tower_techs.gd",
 	"res://tests/test_dps_bench.gd",
 	"res://tests/test_stage_run.gd",
 	"res://tests/test_game.gd",

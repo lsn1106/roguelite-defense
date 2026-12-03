@@ -59,6 +59,12 @@ func _ready() -> void:
 	_hud.fuse_requested.connect(fuse)
 	_hud.tech_requested.connect(choose_tech)
 	_hud.forfeit_requested.connect(request_forfeit)
+	_hud.debug_tower_requested.connect(func(kind):
+		stage_run.debug_add_tower(kind)
+		_handle_events())
+	_hud.debug_level_requested.connect(func(i):
+		stage_run.debug_level_up(i)
+		_handle_events())
 	_picker = CardPicker.new()
 	layer.add_child(_picker)
 	_picker.card_chosen.connect(choose_card)
@@ -177,6 +183,9 @@ func _handle_events() -> void:
 				_picker.show_muzzle_choice(CardText.muzzle_options(stage_run.loadout.build, key, stage_run.cfg), stage_run.cfg.abilities[key].name)
 			"pick_closed":
 				_picker.hide()
+			"segment":
+				if not is_paused:
+					toggle_pause()
 			"ended":
 				_show_end(event.summary)
 				run_ended.emit(event.summary)

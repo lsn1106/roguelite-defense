@@ -83,6 +83,8 @@ func _test_reels() -> void:
 	var all := SlotMachine.reel_weights(slot, slot.towers.keys())
 	var gun_cell := float(all.gun) / _sum(all)
 	t.check(gun_cell > 0.14 and gun_cell < 0.17, "with every tower playable a cell shows the gun about 1 in 6 (got %.3f)" % gun_cell)
+	var any_joker := 1.0 - pow(1.0 - float(all[slot.joker]) / _sum(all), SlotMachine.CELLS)
+	t.check(any_joker > 0.23 and any_joker < 0.27, "a spin shows at least one joker about 1 in 4 (got %.3f)" % any_joker)
 	var cap := float(slot.max_x_weight)
 	var gun_only := SlotMachine.reel_weights(slot, ["gun"])
 	t.check(is_equal_approx(_sum(gun_only) - float(gun_only.gun) - float(gun_only[slot.joker]), cap), "towers that cannot win (X) weigh %s together at most" % cap)

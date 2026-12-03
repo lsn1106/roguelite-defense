@@ -1,12 +1,14 @@
 extends SceneTree
-## Measures DPS into plan/reports/ csvs (DpsStore), one per group: dps_<kind>.csv for every stage-1 tower
+## Measures DPS into plan/reports/ csvs (DpsStore), one per group: dps_<kind>.csv for every stage's towers
 ## at each level (techs from the tech level), dps_combos.csv for the listed top-level tech pairs,
 ## dps_stage<N>.csv for each stage's segment demand and dps_stage<N>_checks.csv for its bench.stage_checks
-## (combos meant to clear it, and each top-level tech filling its slots, meant to fail) replayed on it.
+## (combos meant to clear it, and each top-level tech filling its slots, meant to fail) replayed on it; with
+## DPS_ODDS=<n>, dps_stage<N>_odds.csv too: each check replayed with seeds 1..n and how many cleared.
 ## Then renders the pages from the csvs (DpsReport: dps_<kind>.html with its combos, dps_stage<N>.html),
 ## marking rows measured with an older config. ∞ = enemies never die, 기본 = their config hp (killed ones are replaced).
 ## Usage: Godot --headless --path . --script res://tools/dps_bench.gd
 ##   DPS_ONLY=gun,combos measures only those groups (tower kinds, "combos", "stages"); DPS_ONLY=report only renders.
+##   DPS_ODDS=5 also replays each stage check with 5 seeds (with "stages") and keeps its clear odds.
 
 const BENCH_PATH := "res://data/dps_bench.json"
 const META_TREE_PATH := "res://data/meta_tree.json"
@@ -27,7 +29,7 @@ func _initialize() -> void:
 	await process_frame
 	var cfg: Dictionary = root.get_node("Config").data
 	var bench := DpsBench.load_bench(BENCH_PATH)
-	var kinds: Array = cfg.stages[0].towers
+	var kinds := _stage_towers(cfg)
 	var wanted = _wanted(kinds + [COMBOS, STAGES])
 	if bench.is_empty() or wanted == null:
 		quit(1)
@@ -41,12 +43,22 @@ func _initialize() -> void:
 	if STAGES in wanted:
 		for i in _checked_stages(cfg, bench):
 			ok = ok and _write(_checks_file(i), DpsStore.UTF8_BOM + DpsStore.rows_csv([_stage_scenario(i)], _check_rows(cfg, bench, i)))
+			if _odds_seeds() > 1:
+				ok = ok and _write(_odds_file(i), DpsStore.UTF8_BOM + DpsStore.odds_csv(_odds_rows(cfg, bench, i, _odds_seeds())))
 	var stages: Array = range(cfg.stages.size()).map(func(i): return _stage(cfg, i))
 	for stage in stages:
 		ok = ok and _write(DpsStore.file("stage%d" % stage.number), DpsStore.UTF8_BOM + DpsStore.demand_csv(stage.demand))
 	ok = ok and _render(cfg, bench, kinds, stages)
 	print("wrote %s" % ProjectSettings.globalize_path(REPORT_DIR) if ok else "dps bench: could not write the report")
 	quit(0 if ok else 1)
+
+
+## Every stage's towers, in stage order, each once.
+func _stage_towers(cfg: Dictionary) -> Array:
+	var kinds: Array = []
+	for stage: Dictionary in cfg.stages:
+		kinds += stage.towers.filter(func(k): return not k in kinds)
+	return kinds
 
 
 ## Groups to measure from DPS_ONLY (all when unset, none for "report"); null on an unknown group.
@@ -97,18 +109,20 @@ func _check_rows(cfg: Dictionary, bench: Dictionary, stage: int) -> Array:
 
 
 ## The combos meant to clear stage `stage` (its `win`), then every top-level dealer tech of its towers
-## filling its `slots` (meant to fail; supports deal too little to be worth a replay).
+## filling its `slots` (meant to fail; supports deal too little to be worth a replay), then the combos its
+## `lose` lists (meant to fail too, e.g. an earlier stage's winners).
 func _check_groups(cfg: Dictionary, bench: Dictionary, stage: int) -> Array:
 	var top := TowerFusion.max_level(cfg.slot.fusion.xp_levels)
 	var check: Dictionary = bench.stage_checks[stage]
-	var groups: Array = check.get("win", []).map(func(combo): return {"intent": "win", "group": combo.map(func(member): return DpsBench.spec(member, top))})
+	var specs := func(combo): return combo.map(func(member): return DpsBench.spec(member, top))
+	var groups: Array = check.get("win", []).map(func(combo): return {"intent": "win", "group": specs.call(combo)})
 	for kind in cfg.stages[stage].towers:
 		for tech in cfg.slot.towers[kind].get("techs", {}):
 			var spec := {"kind": kind, "level": top, "tech": tech}
 			if _role(cfg, spec) != "dealer":
 				continue
 			groups.append({"intent": "lose", "group": range(int(check.slots)).map(func(_i): return spec)})
-	return groups
+	return groups + check.get("lose", []).map(func(combo): return {"intent": "lose", "group": specs.call(combo)})
 
 
 func _check_key(check: Dictionary) -> String:
@@ -126,6 +140,23 @@ func _checks_file(stage: int) -> String:
 	return DpsStore.file("stage%d_checks" % (stage + 1))
 
 
+func _odds_file(stage: int) -> String:
+	return DpsStore.file("stage%d_odds" % (stage + 1))
+
+
+## Seeds to replay each stage check with for its clear odds (DPS_ODDS); 0 when unset.
+func _odds_seeds() -> int:
+	return int(OS.get_environment("DPS_ODDS"))
+
+
+## Stage `stage`'s checks, each replayed with seeds 1..`seeds`: {label, key, fp, odds: {seeds, wins}}.
+func _odds_rows(cfg: Dictionary, bench: Dictionary, stage: int, seeds: int) -> Array:
+	return _check_groups(cfg, bench, stage).map(func(check):
+		var wins := range(1, seeds + 1).filter(func(seed): return float(_replay(cfg, bench, check.group, stage, seed).won) > 0.0).size()
+		return {"label": _check_name(cfg, check.group), "key": _check_key(check), "fp": DpsStore.fingerprint(cfg, bench, _kinds(check.group)),
+			"odds": {"seeds": seeds, "wins": wins}})
+
+
 ## {slots, win, lose} for stage `stage`'s page from its checks csv ({} when it has none); stale rows marked.
 func _checks(cfg: Dictionary, bench: Dictionary, stage: int) -> Dictionary:
 	if not stage in _checked_stages(cfg, bench):
@@ -133,11 +164,19 @@ func _checks(cfg: Dictionary, bench: Dictionary, stage: int) -> Dictionary:
 	var measured := {}
 	for row in _read(_checks_file(stage)):
 		measured[row.key] = row
+	var odds := {}
+	for row in _read_odds(_odds_file(stage)):
+		odds[row.key] = row
 	var id: String = _stage_scenario(stage).id
 	var rows := {"win": [], "lose": []}
 	for check in _check_groups(cfg, bench, stage).filter(func(c): return measured.has(_check_key(c))):
 		var row: Dictionary = measured[_check_key(check)]
-		rows[check.intent].append({"label": row.label, "values": row.values[id], "stale": row.fp != DpsStore.fingerprint(cfg, bench, _kinds(check.group))})
+		var fp := DpsStore.fingerprint(cfg, bench, _kinds(check.group))
+		var shown := {"label": row.label, "values": row.values[id], "stale": row.fp != fp}
+		if odds.has(_check_key(check)):
+			var kept: Dictionary = odds[_check_key(check)]
+			shown["odds"] = kept.odds.merged({"stale": kept.fp != fp})
+		rows[check.intent].append(shown)
 	return {"slots": int(bench.stage_checks[stage].slots), "win": rows.win, "lose": rows.lose}
 
 
@@ -199,9 +238,9 @@ func _stage_scenario(stage: int) -> Dictionary:
 
 ## Stage `stage`'s last segment replayed with `towers` (DpsBench.measure_stage), as it stood at the last of
 ## bench.sweep_marks seconds into the final sweep.
-func _replay(cfg: Dictionary, bench: Dictionary, towers: Array, stage: int) -> Dictionary:
+func _replay(cfg: Dictionary, bench: Dictionary, towers: Array, stage: int, seed := 1) -> Dictionary:
 	var mark := float(bench.sweep_marks.back())
-	return DpsBench.measure_stage(cfg, towers, stage, _stage_cap(cfg, bench, stage), [mark]).marks[mark]
+	return DpsBench.measure_stage(cfg, towers, stage, _stage_cap(cfg, bench, stage), [mark], seed).marks[mark]
 
 
 ## {scenario id: {endless, base}} for `towers` fired together, each with its own default strategy
@@ -235,8 +274,9 @@ func _render(cfg: Dictionary, bench: Dictionary, kinds: Array, stages: Array) ->
 		var singles := DpsReport.combo_reference(members, bench.scenarios)
 		var row: Dictionary = measured[_combo_key(pair)]
 		var stale: bool = row.fp != DpsStore.fingerprint(cfg, bench, _kinds(pair)) or singles.is_empty()
-		combos.append({"label": "%s (%s)" % [_combo_name(cfg, pair), _label(cfg, pair)], "members": pair.map(func(spec): return "%s:%s" % [spec.kind, spec.tech]),
-			"values": row.values, "singles": singles, "stale": stale})
+		var names: Array = pair.map(func(spec): return "%s:%s" % [spec.kind, spec.tech])
+		combos.append({"label": "%s (%s)" % [_combo_name(cfg, pair), _label(cfg, pair)], "members": names,
+			"values": row.values, "singles": singles, "stale": stale, "synergy": str(bench.get("synergies", {}).get("+".join(names), ""))})
 	var pics := _layout_pics(cfg, bench)
 	var data := {"scenarios": bench.scenarios.map(func(s): return {"id": s.id, "name": s.name, "desc": s.desc, "modes": s.get("modes", DpsStore.MODES)}.merged({"pic": pics[s.id]} if pics.has(s.id) else {})),
 		"kinds": tower_kinds, "combos": combos, "stages": stages, "enemy_names": _enemy_names(cfg), "hp_label": "%d" % int(cfg.enemies[DpsBench.DEFAULT_TYPE].hp)}
@@ -289,11 +329,13 @@ func _concepts(tower: Dictionary) -> Dictionary:
 
 
 ## A tower csv row with what the report needs: its tech path and level (from the key), group, staleness and
-## `spec`, the stats the game computes for that tower from the current config.
+## `spec`, the stats the game computes for that tower from the current config, with its tech details.
 func _tree_row(cfg: Dictionary, row: Dictionary, fp: String) -> Dictionary:
 	var parts: PackedStringArray = row.key.split(":")
 	var spec := {"kind": parts[0], "level": int(parts[1]), "tech": parts[2]}
-	var stats := TowerBuild.muzzle_stats(DpsBench.build(cfg, [spec]), 0, cfg.towers.gun, cfg.abilities)
+	var build := DpsBench.build(cfg, [spec])
+	var stats := TowerBuild.muzzle_stats(build, 0, cfg.towers.gun, cfg.abilities)
+	stats.merge(DpsReport.spec_details(stats, build.muzzles[0].abilities, cfg.abilities, str(build.muzzles[0].get("attack", "shot"))), true)
 	return row.merged({"level": int(parts[1]), "path": parts[2], "group": row.label.split(" Lv")[0], "stale": row.fp != fp, "spec": stats}, true)
 
 
@@ -303,6 +345,12 @@ func _read(name: String) -> Array:
 		push_warning("dps bench: %s not measured yet" % name)
 		return []
 	return DpsStore.parse_rows(FileAccess.get_file_as_string(path))
+
+
+## Kept clear odds from `name`, or none (they are only measured on request).
+func _read_odds(name: String) -> Array:
+	var path := REPORT_DIR.path_join(name)
+	return DpsStore.parse_odds(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else []
 
 
 ## kind:level:tech path ("" plain; deeper techs would join with "/").

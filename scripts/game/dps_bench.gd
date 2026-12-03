@@ -198,7 +198,8 @@ static func stage_enemies(cfg: Dictionary, index: int) -> Array:
 ## cap was reached, won: 1 when cleared, time: seconds played}, plus `marks`: the same state at each of
 ## `marks` seconds into the final sweep (the end state for marks it never reached).
 static func measure_stage(cfg: Dictionary, towers: Array, stage_index: int, cap: int, marks := [], rng_seed := 1) -> Dictionary:
-	var run_cfg := cfg.merged({"orbit_cap": cap, "slot": cfg.slot.merged({"start_towers": []}, true)}, true)
+	var stages: Array = cfg.stages.map(func(s): return s.merged({"start_towers": []}, true))
+	var run_cfg := cfg.merged({"orbit_cap": cap, "stages": stages, "slot": cfg.slot.merged({"start_towers": []}, true)}, true)
 	var run := StageRun.new(run_cfg, stage_index, rng_seed)
 	var last := run.plan.size() - 1
 	run.jump_to_segment(last)

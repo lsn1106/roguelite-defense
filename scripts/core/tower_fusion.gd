@@ -38,6 +38,16 @@ static func fuse(build: Dictionary, from: int, into: int, fusion: Dictionary) ->
 	return build.merged({"muzzles": muzzles}, true)
 
 
+## Tower `index` one level up without material: its xp becomes what the next level needs (debug).
+static func level_up(build: Dictionary, index: int, fusion: Dictionary) -> Dictionary:
+	var muzzle: Dictionary = build.muzzles[index]
+	var level := int(muzzle.get("level", 1))
+	assert(level < max_level(fusion.xp_levels), "tower %d is at the top level" % index)
+	var muzzles: Array = build.muzzles.duplicate(true)
+	muzzles[index] = muzzle.merged({"level": level + 1, "xp": int(fusion.xp_levels[level - 1])}, true)
+	return build.merged({"muzzles": muzzles}, true)
+
+
 static func needs_tech(muzzle: Dictionary, fusion: Dictionary) -> bool:
 	return int(muzzle.get("level", 1)) >= int(fusion.tech_level) and str(muzzle.get("tech", "")) == "" and not muzzle.get("techs", {}).is_empty()
 
@@ -47,11 +57,12 @@ static func can_choose_tech(muzzle: Dictionary, tech: String, fusion: Dictionary
 	return needs_tech(muzzle, fusion) and techs.has(tech) and bool(techs[tech].get("ready", true))
 
 
-## Sets the tower's tech, adds the abilities it grants and its default strategy (`targeting`, `prefer`), if any.
+## Sets the tower's tech, adds the abilities it grants and its default strategy (`targeting`, `prefer`) and
+## attack (`attack`, see TowerSystem), if any.
 static func with_tech(build: Dictionary, index: int, tech: String) -> Dictionary:
 	var muzzles: Array = build.muzzles.duplicate(true)
 	var muzzle: Dictionary = muzzles[index]
 	var tech_def: Dictionary = muzzle.techs[tech]
 	var granted: Array = tech_def.get("abilities", [])
-	muzzles[index] = muzzle.merged({"tech": tech, "abilities": muzzle.abilities + granted, "prefer": tech_def.get("prefer", muzzle.prefer), "targeting": str(tech_def.get("targeting", muzzle.targeting))}, true)
+	muzzles[index] = muzzle.merged({"tech": tech, "abilities": muzzle.abilities + granted, "prefer": tech_def.get("prefer", muzzle.prefer), "targeting": str(tech_def.get("targeting", muzzle.targeting)), "attack": str(tech_def.get("attack", muzzle.get("attack", "shot")))}, true)
 	return build.merged({"muzzles": muzzles}, true)

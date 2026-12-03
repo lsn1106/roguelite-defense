@@ -1,0 +1,7 @@
+﻿이름,key,fp,시드,클리어
+저격 + 집속탄,win=gun:5:sniper+missile:5:cluster,a240c6c7,5,5
+산탄(엘리트>대형) + 견인탄,win=gun:5:buckshot@elite>big+missile:5:tractor,a240c6c7,5,4
+집속탄 + 끈끈이 투척 Lv3 + 저격 Lv4,win=missile:5:cluster+slower:3:sticky+gun:4:sniper,b8150a5b,5,5
+저격 ×2,lose=gun:5:sniper+gun:5:sniper,f9a12c78,5,0
+산탄 ×2,lose=gun:5:buckshot+gun:5:buckshot,f9a12c78,5,0
+집속탄 ×2,lose=missile:5:cluster+missile:5:cluster,3f71b18c,5,0

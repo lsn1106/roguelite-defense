@@ -76,6 +76,10 @@ func _test_prerequisites() -> void:
 	t.check(not MetaTree.can_buy(_rich({"a": 1}), tree, "d") and MetaTree.can_buy(_rich({"a": 1, "c": 1}), tree, "d"), "a node needs every prerequisite owned (AND)")
 	t.check(MetaTree.is_visible(_rich({"a": 1}), tree, "d") and not MetaTree.is_available(_rich({"a": 1}), tree, "d"), "with one prerequisite owned the node shows but stays locked")
 	t.check(MetaTree.can_buy(_rich(), tree, "c") and MetaTree.can_buy(_rich({"a": 1}), tree, "c"), "a link between nodes the same distance from the root is not a prerequisite")
+	var gated := tree.merged({"nodes": tree.nodes.map(func(n): return n.merged({"clear_stage": 1}, true) if n.id == "c" else n)}, true)
+	t.check(MetaTree.is_visible(_rich(), gated, "c") and not MetaTree.can_buy(_rich(), gated, "c"), "a node needing a stage clear shows but cannot be bought before it")
+	var cleared := _rich().merged({"stage_clears": {"0": 1}}, true)
+	t.check(MetaTree.can_buy(cleared, gated, "c"), "once that stage is cleared it can be bought")
 	var all := _rich({"a": 1, "c": 1, "d": 1})
 	t.check(not MetaTree.can_refund(all, tree, "a") and not MetaTree.can_refund(all, tree, "c") and MetaTree.can_refund(all, tree, "d"), "a prerequisite of an owned node cannot be refunded")
 

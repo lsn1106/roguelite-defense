@@ -1,12 +1,12 @@
 ﻿이름,key,fp,scattered ∞,scattered 기본,packed ∞,packed 기본
-미사일 Lv1,missile:1:,b86b6753,5.0,5.0,5.0,5.0
-미사일 Lv2,missile:2:,b86b6753,8.5,5.7,8.5,5.7
-미사일 Lv3,missile:3:,b86b6753,13.9,6.3,13.9,6.3
-미사일 Lv4,missile:4:,b86b6753,24.5,7.7,24.5,7.7
-미사일 Lv5,missile:5:,b86b6753,45.0,10.0,45.0,10.0
-집속탄 Lv3,missile:3:cluster,b86b6753,15.6,7.0,46.8,26.0
-집속탄 Lv4,missile:4:cluster,b86b6753,34.5,24.3,85.0,60.7
-집속탄 Lv5,missile:5:cluster,b86b6753,183.3,96.7,164.3,94.0
-견인탄 Lv3,missile:3:tractor,b86b6753,1.2,1.1,1.3,1.1
-견인탄 Lv4,missile:4:tractor,b86b6753,2.1,2.1,2.3,2.0
-견인탄 Lv5,missile:5:tractor,b86b6753,3.9,3.1,4.2,2.9
+미사일 Lv1,missile:1:,3f71b18c,5.0,5.0,5.0,5.0
+미사일 Lv2,missile:2:,3f71b18c,8.5,5.7,8.5,5.7
+미사일 Lv3,missile:3:,3f71b18c,13.9,6.3,13.9,6.3
+미사일 Lv4,missile:4:,3f71b18c,24.5,7.7,24.5,7.7
+미사일 Lv5,missile:5:,3f71b18c,45.0,10.0,45.0,10.0
+집속탄 Lv3,missile:3:cluster,3f71b18c,15.6,7.0,46.8,26.0
+집속탄 Lv4,missile:4:cluster,3f71b18c,34.5,24.3,85.0,60.7
+집속탄 Lv5,missile:5:cluster,3f71b18c,183.3,96.7,164.3,94.0
+견인탄 Lv3,missile:3:tractor,3f71b18c,1.2,1.1,1.3,1.1
+견인탄 Lv4,missile:4:tractor,3f71b18c,2.1,2.1,2.3,2.0
+견인탄 Lv5,missile:5:tractor,3f71b18c,3.9,3.1,4.2,2.9

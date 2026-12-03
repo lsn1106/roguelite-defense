@@ -22,8 +22,10 @@ func run(runner: SceneTree) -> void:
 	_test_spin()
 	_test_nudge()
 	_test_nudge_bank()
+	_test_segment_event()
 	_test_stage_towers()
 	_test_fusion()
+	_test_debug_towers()
 	_test_mine_income()
 	_test_stage_clear()
 	_test_tracks()
@@ -277,6 +279,10 @@ func _test_spin() -> void:
 func _test_start_tower() -> void:
 	var r := StageRun.new(t.load_config(), 0, 1)
 	t.check(r.tower_count() == 1 and r.loadout.build.muzzles[0].kind == "gun" and r.loadout.tower_ready, "a stage starts with one gun tower")
+	var cfg: Dictionary = t.load_config()
+	var own := cfg.merged({"stages": [cfg.stages[0], cfg.stages[0].merged({"start_towers": ["laser"]}, true)]}, true)
+	var second := StageRun.new(own, 1, 1)
+	t.check(second.tower_count() == 1 and second.loadout.build.muzzles[0].kind == "laser", "a stage can name its own starting towers")
 
 
 ## Nudges are banked (start + one per segment clear); each spin allows at most one. A nudge re-judges the
@@ -314,6 +320,19 @@ func _test_nudge_bank() -> void:
 	t.check(r.swarm.size() > 0 and r.nudge_bank == start + 2 * per, "even with enemies still on the orbit")
 
 
+## Moving on to the next segment is announced (the game pauses on it); the stage's first segment is not.
+func _test_segment_event() -> void:
+	var r := StageRun.new(_single_stage([2, 2, 2]), 0, 1)
+	var far := Vector2(99999, 99999)
+	t.check(_events_of(r.take_events(), "segment").is_empty(), "starting the stage announces no segment")
+	var announced: Array = []
+	while r.segment == 0:
+		r.step(0.1, far)
+		announced += _events_of(r.take_events(), "segment")
+	t.check(announced.size() == 1 and int(announced[0].segment) == 1, "the next segment starting is announced once")
+	t.check(r.segment_time == 0.0, "before any of it has played")
+
+
 func _test_stage_towers() -> void:
 	var cfg := _only("laser")
 	cfg = cfg.merged({"stages": [cfg.stages[0].merged({"towers": ["gun", "missile"]}, true)]}, true)
@@ -324,6 +343,21 @@ func _test_stage_towers() -> void:
 	t.check(r.last_spin.grid.all(func(s): return s == "laser") and r.last_spin.wins.is_empty() and r.tower_count() == 0, "towers outside the stage still show on the reels but never win")
 	var all := StageRun.new(_only("gun"), 0, 1)
 	t.check(all.stage_towers() == all.cfg.slot.towers.keys(), "without a stage list every tower is in play")
+
+
+## Debug: add any tower (even locked or not in the stage) and raise a tower's level without material.
+func _test_debug_towers() -> void:
+	var cfg: Dictionary = t.load_config()
+	var r := StageRun.new(cfg, 0, 1)
+	t.check(r.debug_add_tower("gauss") and r.tower_count() == 2 and r.loadout.build.muzzles[1].kind == "gauss", "debug adds a tower of any kind, locked or not in the stage")
+	t.check(not r.debug_add_tower("nothing"), "but not an unknown kind")
+	var top := TowerFusion.max_level(cfg.slot.fusion.xp_levels)
+	for i in top - 1:
+		t.check(r.debug_level_up(1), "debug raises the level")
+	var muzzle: Dictionary = r.loadout.build.muzzles[1]
+	t.check(int(muzzle.level) == top and int(muzzle.xp) == int(cfg.slot.fusion.xp_levels[-1]), "up to the top level, with the xp that level needs")
+	t.check(not r.debug_level_up(1) and r.needs_tech(1), "not past it; the tech still waits to be picked")
+	t.check(not r.debug_level_up(5), "and not for a tower that is not there")
 
 
 func _test_fusion() -> void:

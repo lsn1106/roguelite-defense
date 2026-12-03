@@ -1,0 +1,14 @@
+﻿이름,key,fp,stage2 처리율,stage2 남은적,stage2 포화,stage2 DPS,stage2 클리어,stage2 시간
+화염 방사 + 테슬라,win=crusher:5:flame+laser:5:tesla,62cf13b0,1.053,14.0,0.0,1169.7,0.0,150.0
+관통레이저 + 블랙홀,win=laser:5:beam+gauss:5:hole,37d932ac,1.121,0.0,0.0,1245.6,1.0,113.3
+그물 + 칼날,win=gauss:5:net+crusher:5:blades,fc809b31,1.033,0.0,0.0,1147.6,1.0,120.3
+저격 ×2,lose=gun:5:sniper+gun:5:sniper,f9a12c78,0.077,1000.0,1.0,85.5,0.0,20.3
+산탄 ×2,lose=gun:5:buckshot+gun:5:buckshot,f9a12c78,0.108,1006.0,1.0,120.0,0.0,26.3
+집속탄 ×2,lose=missile:5:cluster+missile:5:cluster,3f71b18c,0.293,1004.0,1.0,325.5,0.0,45.0
+테슬라 ×2,lose=laser:5:tesla+laser:5:tesla,ecbad685,0.220,1000.0,1.0,244.4,0.0,38.5
+관통레이저 ×2,lose=laser:5:beam+laser:5:beam,ecbad685,0.124,1000.0,1.0,137.8,0.0,26.1
+화염 방사 ×2,lose=crusher:5:flame+crusher:5:flame,651f95aa,0.194,1004.0,1.0,215.2,0.0,32.6
+칼날 ×2,lose=crusher:5:blades+crusher:5:blades,651f95aa,0.090,1004.0,1.0,100.1,0.0,23.5
+저격 + 집속탄,lose=gun:5:sniper+missile:5:cluster,a240c6c7,0.305,1003.0,1.0,338.9,0.0,43.1
+산탄(엘리트>대형) + 견인탄,lose=gun:5:buckshot@elite>big+missile:5:tractor,a240c6c7,0.844,1001.0,1.0,937.3,0.0,87.1
+집속탄 + 끈끈이 투척 Lv3 + 저격 Lv4,lose=missile:5:cluster+slower:3:sticky+gun:4:sniper,b8150a5b,0.257,1000.0,1.0,285.4,0.0,39.2

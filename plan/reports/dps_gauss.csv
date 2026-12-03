@@ -1,0 +1,12 @@
+﻿이름,key,fp,scattered ∞,scattered 기본,packed ∞,packed 기본
+가우스 Lv1,gauss:1:,3b7c1d8b,0.0,0.0,0.0,0.0
+가우스 Lv2,gauss:2:,3b7c1d8b,0.0,0.0,0.0,0.0
+가우스 Lv3,gauss:3:,3b7c1d8b,0.0,0.0,0.0,0.0
+가우스 Lv4,gauss:4:,3b7c1d8b,0.0,0.0,0.0,0.0
+가우스 Lv5,gauss:5:,3b7c1d8b,0.0,0.0,0.0,0.0
+그물 Lv3,gauss:3:net,3b7c1d8b,0.0,0.0,0.0,0.0
+그물 Lv4,gauss:4:net,3b7c1d8b,0.0,0.0,0.0,0.0
+그물 Lv5,gauss:5:net,3b7c1d8b,0.0,0.0,0.0,0.0
+블랙홀 Lv3,gauss:3:hole,3b7c1d8b,0.0,0.0,0.0,0.0
+블랙홀 Lv4,gauss:4:hole,3b7c1d8b,0.0,0.0,0.0,0.0
+블랙홀 Lv5,gauss:5:hole,3b7c1d8b,0.0,0.0,0.0,0.0

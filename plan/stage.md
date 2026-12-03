@@ -1,12 +1,13 @@
 # 스테이지
 
-- **상태**: 구현 (스테이지 1만 구성)
+- **상태**: 구현 (스테이지 1·2 구성)
 - **코드**: `scripts/game/stage_run.gd`, `scripts/core/wave_planner.gd`
-- **config**: `stages[]`(`enemies`, `enemy_mix`, `towers`, `tracks`, `spawners`, `segments`), `spawn_group`, `orbit_cap`, `segments[].spawn_seconds`, `segments[].clear_seconds`
+- **config**: `stages[]`(`enemies`, `enemy_mix`, `towers`, `start_towers`, `tracks`, `spawners`, `segments`), `spawn_group`, `orbit_cap`, `segments[].spawn_seconds`, `segments[].clear_seconds`
 
 ## 진행
 
 - 스테이지는 구간 1…N으로 이뤄진다. 구간마다 정해진 수의 적이 스폰된다. 시간 구성은 [balancing.md](balancing.md).
+- **구간 전환 일시정지**: 다음 구간이 시작되면(시간이 다 되거나 스킵해서) 그 구간이 진행되기 전에 게임이 자동으로 일시정지한다.
 - **스킵**: 구간의 스폰이 끝나고 궤도의 적을 모두 처치하면, 남은 구간 시간을 건너뛰고 다음 구간으로 넘어갈 수 있다. 마지막 구간에서 스킵하면 클리어.
 - **클리어**: 마지막 구간이 끝나고 궤도의 적을 모두 처치.
 - **실패**: 다음 둘 중 하나.
@@ -37,3 +38,10 @@
 - 등장 적: 일반, 대형, 엘리트.
 - 궤도 3개: 가장 작은 궤도, 안쪽, 바깥. 가장 작은 궤도 스포너는 일반 적만 한 마리씩 내보낸다.
 - 구간별 스포너·궤도·적 수·묶음 크기·적 구성은 리포트 [스테이지 1](reports/dps_stage1.html)의 "스폰 계획"에서 본다. config에서 게임과 같은 코드로 만든다.
+
+## 스테이지 2
+
+- 레이저·분쇄기·가우스 소개 스테이지. 시작 타워는 레이저. 해금한 타워(스테이지 1의 총·미사일·슬로워 포함)를 모두 쓴다. 레이저는 스테이지 1 클리어 뒤, 분쇄기·가우스는 성도에서 해금한다.
+- 등장 적: 일반, 고속, 재생, 대형, 엘리트.
+- 궤도 7개를 촘촘히 두고, 궤도마다 스포너 각도를 다르게 해 적이 화면 전체에 흩어진다. 레이저 계열(전이·관통)이 쓸모 있게 하려는 배치다.
+- 구간별 구성은 리포트 [스테이지 2](reports/dps_stage2.html)의 "스폰 계획"에서 본다.

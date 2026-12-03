@@ -65,6 +65,8 @@ func _test_skip_key(game: Node) -> void:
 	r.step(0.001, Vector2(99999, 99999))
 	await _press(KEY_N)
 	t.check(r.segment == 1, "N skips to the next segment once the orbit is clear")
+	t.check(game.is_paused, "the game pauses itself before the next segment")
+	game.toggle_pause()
 
 
 ## Debug keys: [ / ] move to the previous / next segment, G adds gold, K kills every enemy.

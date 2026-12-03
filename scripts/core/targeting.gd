@@ -17,6 +17,22 @@ const LABELS := {
 const DEFAULT_MODE := "first"
 
 
+## The score `mode` ranks `enemy` by (higher wins), as the native swarm ranks them; not for "random".
+static func score(enemy: Enemy, mode: String) -> float:
+	match mode:
+		"last":
+			return -enemy.traveled
+		"strongest":
+			return enemy.hp
+		"weakest":
+			return -enemy.hp
+		"farthest":
+			return enemy.position.length()
+		"closest":
+			return -enemy.position.length()
+	return enemy.traveled
+
+
 static func is_valid(mode: String) -> bool:
 	return mode in MODES
 

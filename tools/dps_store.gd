@@ -44,6 +44,21 @@ static func parse_rows(text: String) -> Array:
 		return {"label": cells[0], "key": cells[1], "fp": cells[2], "values": values})
 
 
+## Clear odds of stage checks replayed over several seeds: rows [{label, key, fp, odds: {seeds, wins}}].
+static func odds_csv(rows: Array) -> String:
+	var lines := ["이름,key,fp,시드,클리어"]
+	for row in rows:
+		lines.append("%s,%s,%s,%d,%d" % [row.label, row.key, row.fp, int(row.odds.seeds), int(row.odds.wins)])
+	return "\n".join(lines) + "\n"
+
+
+static func parse_odds(text: String) -> Array:
+	var lines := Array(text.trim_prefix(UTF8_BOM).strip_edges().split("\n")).filter(func(line): return line != "")
+	return lines.slice(1).map(func(line):
+		var cells: PackedStringArray = line.split(",")
+		return {"label": cells[0], "key": cells[1], "fp": cells[2], "odds": {"seeds": int(cells[3]), "wins": int(cells[4])}})
+
+
 static func demand_csv(demand: Array) -> String:
 	var lines := ["구간,스폰,정리,적 수,대형,요구 DPS"]
 	for d in demand:

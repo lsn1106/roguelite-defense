@@ -182,7 +182,8 @@ func _test_report() -> void:
 	t.check("<th>스폰</th><th>정리</th>" in stage and "<td>1</td><td>30</td><td>10</td>" in stage, "the demand table shows each segment's spawn and clear seconds")
 	t.check(not "의도 조합" in stage, "a stage with no checks shows no check tables")
 	var checked := DpsReport.stage_html(data, data.stages[0].merged({"checks": {"slots": 2,
-		"win": [{"label": "저격 + 집속탄", "values": {"rate": 1.0, "won": 1.0, "left": 0.0, "over": 0.0, "time": 120.0, "dps": 900.0}, "stale": false},
+		"win": [{"label": "저격 + 집속탄", "values": {"rate": 1.0, "won": 1.0, "left": 0.0, "over": 0.0, "time": 120.0, "dps": 900.0}, "stale": false,
+				"odds": {"seeds": 5.0, "wins": 3.0, "stale": false}},
 			{"label": "산탄 + 견인탄", "values": {"rate": 0.97, "won": 0.0, "left": 35.0, "over": 0.0, "time": 150.0, "dps": 800.0}, "stale": true}],
 		"lose": [{"label": "저격 ×2", "values": {"rate": 0.105, "won": 0.0, "left": 1000.0, "over": 1.0, "time": 22.0, "dps": 100.0}, "stale": false}]}}, true))
 	var win_at := checked.find("<h2>성공 의도 조합</h2>")
@@ -190,6 +191,11 @@ func _test_report() -> void:
 	t.check(win_at > 0 and lose_at > win_at and "단일 타워 2개" in checked.substr(lose_at), "a stage page lists the combos meant to clear, then the ones meant to fail (each tower doubled)")
 	t.check(">저격 ×2<" in checked and ">97.0%<" in checked and ">10.5%<" in checked and ">클리어<" in checked and ">실패<" in checked and ">포화<" in checked and ">35<" in checked, "each with its clear rate, result and enemies left")
 	t.check(checked.count("class=\"miss\"") == 1 and checked.count("class=\"stale\"") == 1, "a result against its intent and stale rows are marked")
+	t.check("<th>클리어 확률</th>" in checked and ">3/5 (60%)<" in checked, "a combo replayed over several seeds shows how often it cleared")
+	t.check(checked.count("<td>—</td>") == 2, "the others show none: the odds are only kept when measured")
+	var odds_csv := DpsStore.odds_csv([{"label": "저격 + 집속탄", "key": "win=a+b", "fp": "f1", "odds": {"seeds": 5, "wins": 3}}])
+	var parsed := DpsStore.parse_odds(odds_csv)
+	t.check(parsed.size() == 1 and parsed[0].key == "win=a+b" and parsed[0].fp == "f1" and int(parsed[0].odds.seeds) == 5 and int(parsed[0].odds.wins) == 3, "the odds keep in their own csv and read back")
 	t.check("\"label\":\"저격 + 집속탄\"" in checked and "\"value\":900" in checked, "the chart draws the checked combos' replay dps")
 	for page in [gun, missile, stage]:
 		t.check(files.all(func(f): return "href=\"%s\"" % f in page) and page.count("aria-current=\"page\"") == 1, "every page has tabs to every page, the current one marked")
@@ -203,7 +209,8 @@ func _test_report() -> void:
 	t.check("data-path=\"sniper/after\" data-depth=\"2\"" in table, "rows are indented by tech depth")
 	var specs := gun.substr(gun.find("<h2>제원</h2>"))
 	t.check(gun.find("<h2>제원</h2>") > 0 and ">피해<" in specs and ">관통<" in specs, "a tower page lists each row's stats (제원)")
-	t.check(not ">폭발 반경<" in specs and not ">간격<" in specs, "stats that are the same on every row are left out")
+	t.check(not ">폭발 반경<" in specs, "stats that are the same on every row are left out")
+	t.check(">간격<" in specs and ">사거리<" in specs, "except damage, interval and range, always shown")
 	t.check(">24.0<" in specs and "data-path=\"sniper/after\"" in specs, "stat rows follow the tree like the DPS rows")
 	t.check(">연쇄 폭발 피해<" in specs and ">폭발의 ×1.00<" in specs and ">—<" in specs, "patch blast damage shows as a factor of the blast, — where there is none")
 	t.check(specs.contains(">산탄 Lv3</th><td>—<"), "a tower that deals no damage shows — for it")
@@ -226,6 +233,12 @@ func _test_report() -> void:
 	t.check(">원거리<" in gun and ">중거리<" in gun, "tree nodes show each tech's reach class")
 	t.check(DpsReport.reach_class(520.0, false, 260.0, 90.0) == "원거리" and DpsReport.reach_class(260.0, false, 260.0, 90.0) == "중거리", "beyond the gun's range is long reach; the gun's own is mid")
 	t.check(DpsReport.reach_class(60.0, false, 260.0, 90.0) == "근거리" and DpsReport.reach_class(150.0, true, 260.0, 90.0) == "원거리", "inside the crusher's range is close; homing towers are long reach")
+	t.check(DpsReport.reach_class(90.0, false, 260.0, 90.0) == "근거리", "the crusher's own range is close too")
+	var noted := data.merged({"combos": data.combos.map(func(c): return c.merged({"synergy": "튄 불이 옮겨 붙음"}, true) if c.label.begins_with("산탄 + 집속탄") else c)}, true)
+	var with_note := DpsReport.tower_html(noted, data.kinds[0])
+	var note_part := with_note.substr(with_note.find("<h3>시너지</h3>"))
+	t.check(with_note.find("<h3>시너지</h3>") > with_note.find("상성 나쁨") and "튄 불이 옮겨 붙음" in note_part and "산탄 + 집속탄" in note_part, "the combo section notes each combo's synergy after its tables")
+	t.check(not "저격 + 집속탄" in note_part and not "<h3>시너지</h3>" in gun, "only combos with one, and none when no combo has one")
 	t.check(not "처리율" in gun and not "스테이지 1 ⓘ" in gun, "tower pages show no stage replay")
 	t.check("data-members=\"gun:sniper missile:cluster\"" in gun and "저격 + 집속탄" in missile, "each combo shows on the pages of both its towers, tagged by tech for the tree filter")
 	var stale_kind: Dictionary = data.kinds[0].merged({"rows": [data.kinds[0].rows[0], data.kinds[0].rows[1].merged({"stale": true}, true)]}, true)
@@ -368,6 +381,29 @@ func _test_stage_spawns(cfg: Dictionary) -> void:
 	var html := DpsReport.stage_html(data, data.stages[0].merged({"spawns": [[{"spawner": "inner_e", "track": "inner", "count": 60, "group": [3, 3], "enemies": {"normal": 58, "elite": 2}}]]}, true))
 	t.check("스폰 계획" in html and "<td>inner</td>" in html and "<td>3</td>" in html and "일반 58 · 엘리트 2" in html, "the stage page shows the spawn plan: track, group size and enemies per spawner")
 	t.check(DpsReport.spec_text(["jitter", "흩어짐", "%+.0f°~%+.0f°"], [0.0, 4.0]) == "+0°~+4°", "range stats read as a range")
+	var beam_stats := {"damage": 10.0, "interval": 0.3, "chains": 0, "pull": 0.0}
+	var details := DpsReport.spec_details(beam_stats, ["beam"], cfg.abilities)
+	var beam: Dictionary = cfg.abilities.beam
+	t.check(is_equal_approx(details.ramp_seconds, 0.3 * float(beam.max_stacks)) and is_equal_approx(details.ramp_max, 1.0 + float(beam.ramp) * float(beam.max_stacks)), "the 제원 shows how fast and how far a beam grows")
+	t.check(is_equal_approx(details.tick_damage, 10.0 * float(beam.tick) / 0.3) and is_equal_approx(details.tick_dps, 10.0 / 0.3), "and what it deals per tick and per second")
+	t.check(is_equal_approx(details.on_seconds, float(beam.active_seconds)) and is_equal_approx(details.rest_seconds, float(beam.cooldown_seconds)), "and how long it stays on and rests")
+	var flame: Dictionary = cfg.abilities.flame
+	var fire := DpsReport.spec_details(beam_stats, ["flame", "burn"], cfg.abilities)
+	t.check(is_equal_approx(fire.tick_damage, 10.0 * float(flame.tick) / 0.3) and is_equal_approx(fire.on_seconds, float(flame.active_seconds)) and is_equal_approx(fire.rest_seconds, float(flame.cooldown_seconds)), "flame shows its tick damage, on and rest times too")
+	t.check(is_equal_approx(fire.burn_dps, float(cfg.abilities.burn.dps)) and is_equal_approx(fire.burn_seconds, float(cfg.abilities.burn.duration)), "and its burn")
+	var tesla_stats := beam_stats.merged({"chains": 9, "chain_decay": 0.9}, true)
+	t.check(is_equal_approx(DpsReport.spec_details(tesla_stats, ["laser"], cfg.abilities).chain_decay_pct, 10.0), "tesla shows its level's loss per jump")
+	t.check(not DpsReport.spec_details(beam_stats, ["laser"], cfg.abilities).has("ramp_seconds"), "only for beams")
+	var tesla := DpsReport.spec_details(beam_stats.merged({"chains": 4}, true), ["laser"], cfg.abilities)
+	t.check(is_equal_approx(tesla.chain_radius, float(cfg.abilities.chain.radius)), "and a chain's reach")
+	var hole_stats := {"damage": 4.0, "interval": 7.0, "range": 150.0, "pull": 0.4, "hole_seconds": 10.0}
+	var hole := DpsReport.spec_details(hole_stats, [], cfg.abilities, "hole")
+	t.check(hole.damage == 0.0 and hole.pull_pct == 0.0 and hole.range == float(cfg.abilities.hole.range) and hole.interval == 10.0, "a black hole deals nothing, reaches the hole's range and waits for its last hole")
+	var pull := DpsReport.spec_details(hole_stats.merged({"hole_seconds": 0.0}, true), [], cfg.abilities, "pull")
+	t.check(pull.damage == 0.0 and pull.range == INF and is_equal_approx(pull.pull_pct, 40.0), "a pull deals nothing and reaches anywhere")
+	t.check(DpsReport.spec_text(["range", "사거리", "%.0f"], INF) == "전체", "a reach without limit reads as 전체")
+	t.check(DpsReport.SPEC_COLUMNS.any(func(col): return col[0] == "on_seconds") and DpsReport.SPEC_COLUMNS.any(func(col): return col[0] == "rest_seconds"), "with columns for on and rest times")
+	t.check(DpsReport.SPEC_COLUMNS.any(func(col): return col[0] == "ramp_seconds") and DpsReport.SPEC_COLUMNS.any(func(col): return col[0] == "hole_seconds"), "with columns for the tech details")
 	t.check("4~7" in DpsReport.group_text([4, 7]) and DpsReport.group_text([3, 3]) == "3", "group sizes read as a range only when they vary")
 
 

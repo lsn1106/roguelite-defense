@@ -1,10 +1,15 @@
 ﻿이름,key,fp,scattered ∞,scattered 기본,packed ∞,packed 기본
-산탄 + 집속탄,gun:5:buckshot+missile:5:cluster,356100f2,395.7,249.7,265.8,187.3
-저격 + 집속탄,gun:5:sniper+missile:5:cluster,356100f2,706.5,187.7,1183.3,205.0
-산탄(엘리트>대형) + 견인탄,gun:5:buckshot@elite>big+missile:5:tractor,356100f2,751.6,596.3,1060.1,630.6
-저격 + 견인탄,gun:5:sniper+missile:5:tractor,356100f2,1224.8,163.4,1448.5,158.8
-집속탄 + 끈끈이 투척,missile:5:cluster+slower:5:sticky,b8e257f5,448.7,102.0,755.8,94.0
-산탄 + 끈끈이 투척,gun:5:buckshot+slower:5:sticky,98c0f914,212.4,153.0,101.5,95.7
-산탄 + 산탄,gun:5:buckshot+gun:5:buckshot,cd66eb3d,422.6,202.7,204.8,184.0
-집속탄 + 집속탄,missile:5:cluster+missile:5:cluster,b86b6753,366.5,200.0,328.6,94.0
-저격 + 저격,gun:5:sniper+gun:5:sniper,cd66eb3d,1037.3,103.3,2038.0,222.0
+산탄 + 집속탄,gun:5:buckshot+missile:5:cluster,a240c6c7,395.7,249.7,265.8,187.3
+저격 + 집속탄,gun:5:sniper+missile:5:cluster,a240c6c7,706.5,187.7,1183.3,205.0
+산탄(엘리트>대형) + 견인탄,gun:5:buckshot@elite>big+missile:5:tractor,a240c6c7,751.6,596.3,1060.1,630.6
+저격 + 견인탄,gun:5:sniper+missile:5:tractor,a240c6c7,1224.8,163.4,1448.5,158.8
+집속탄 + 끈끈이 투척,missile:5:cluster+slower:5:sticky,3e64b906,448.7,102.0,755.8,94.0
+산탄 + 끈끈이 투척,gun:5:buckshot+slower:5:sticky,77841b58,212.4,153.0,101.5,95.7
+화염 방사 + 테슬라,crusher:5:flame+laser:5:tesla,62cf13b0,1184.6,908.3,1051.5,791.4
+관통레이저 + 블랙홀,laser:5:beam+gauss:5:hole,37d932ac,476.9,158.8,6021.7,419.1
+그물 + 칼날,gauss:5:net+crusher:5:blades,fc809b31,4881.3,444.3,5469.6,264.3
+산탄 + 산탄,gun:5:buckshot+gun:5:buckshot,f9a12c78,422.6,202.7,204.8,184.0
+집속탄 + 집속탄,missile:5:cluster+missile:5:cluster,3f71b18c,366.5,200.0,328.6,94.0
+저격 + 저격,gun:5:sniper+gun:5:sniper,f9a12c78,1037.3,103.3,2038.0,222.0
+화염 방사 + 화염 방사,crusher:5:flame+crusher:5:flame,651f95aa,1622.7,821.3,1207.4,769.7
+테슬라 + 테슬라,laser:5:tesla+laser:5:tesla,ecbad685,746.5,566.7,895.7,569.1

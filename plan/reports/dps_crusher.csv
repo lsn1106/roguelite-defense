@@ -1,0 +1,12 @@
+﻿이름,key,fp,scattered ∞,scattered 기본,packed ∞,packed 기본
+분쇄기 Lv1,crusher:1:,651f95aa,11.6,5.3,0.0,0.0
+분쇄기 Lv2,crusher:2:,651f95aa,23.0,5.3,0.0,0.0
+분쇄기 Lv3,crusher:3:,651f95aa,43.0,5.3,0.0,0.0
+분쇄기 Lv4,crusher:4:,651f95aa,77.5,5.3,0.0,0.0
+분쇄기 Lv5,crusher:5:,651f95aa,127.6,5.3,0.0,0.0
+화염 방사 Lv3,crusher:3:flame,651f95aa,94.0,70.6,171.6,77.3
+화염 방사 Lv4,crusher:4:flame,651f95aa,376.5,260.2,320.8,169.9
+화염 방사 Lv5,crusher:5:flame,651f95aa,811.4,627.3,603.7,502.7
+칼날 Lv3,crusher:3:blades,651f95aa,14.3,12.7,0.0,0.0
+칼날 Lv4,crusher:4:blades,651f95aa,90.6,108.3,0.0,0.0
+칼날 Lv5,crusher:5:blades,651f95aa,263.7,300.0,0.0,0.0

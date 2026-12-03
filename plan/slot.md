@@ -2,7 +2,7 @@
 
 - **상태**: 구현
 - **코드**: `scripts/core/slot_machine.gd`(판정), `scripts/game/stage_run.gd`(`spin`, `nudge`, 잠금), `scripts/ui/slot_panel.gd`
-- **config**: `slot`(`cost`, `max_towers`, `joker`, `joker_weight`, `towers.*.weight`, `start_towers`, `nudges_start`, `nudges_per_spin`, `nudges_per_segment`)
+- **config**: `slot`(`cost`, `max_towers`, `joker`, `joker_weight`, `towers.*.weight`, `start_towers`(스테이지의 `start_towers`가 있으면 그것), `nudges_start`, `nudges_per_spin`, `nudges_per_segment`)
 
 ## 규칙
 
@@ -12,7 +12,7 @@
 - **조커**: 어떤 심볼로도 셀 수 있다(와일드). 조커로만 된 줄은 스테이지 등장 타워를 종류마다 1개씩 준다.
 - **보상**: 당첨된 줄마다 그 심볼의 타워를 1개씩 준다. 9칸이 모두 같으면 8개.
 - **스테이지 타워**: 스테이지마다 등장하는 타워가 정해져 있다(`stages[].towers`). 성도에서 해금해야 하는 타워도 있다(`locked`). 그 외 타워 심볼도 릴에는 나오지만 X로 표시되고 당첨되지 않는다(조커가 섞여도). X 심볼 무게는 합쳐서 `slot.max_x_weight`를 넘지 않게 줄인다. 그래서 해금이 덜 됐을 때도 당첨 확률이 너무 낮지 않다(예: 상한이 4면 총만 있을 때 총 1 · X 4, 미사일 해금 뒤 총 1 · 미사일 1 · X 4).
-- **릴 구성**: 광산은 당분간 릴에서 뺀다. 타워 6종 + 조커(가중치 0.5)라 칸 하나에 특정 타워가 나올 확률은 약 1/6.5.
+- **릴 구성**: 광산은 당분간 릴에서 뺀다. 타워 6종 + 조커. 조커는 한 번 돌릴 때 9칸 중 하나 이상 나올 확률이 약 1/4이 되게 가중치를 낮게 둔다(`slot.joker_weight`).
 - **기본 당첨률**: 낮게 시작해 퍽과 전역 능력으로 올린다.
 - **비용**: 스핀 1회당 고정 골드.
 - **난수**: 슬롯은 웨이브와 별도 난수를 쓴다([ADR-0003](../docs/adr/0003-separate-slot-rng.md)).

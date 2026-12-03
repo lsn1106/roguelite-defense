@@ -233,6 +233,8 @@ func _make_node_button(entry: Dictionary, meta: Dictionary, tree: Dictionary) ->
 		status = "시작"
 	elif is_owned:
 		status = "환불 +%d" % MetaTree.cost(tree, entry.id) if can_refund else "보유"
+	elif not MetaTree.is_stage_met(meta, tree, entry.id):
+		status = "스테이지 %d 클리어 필요" % int(entry.clear_stage)
 	elif not MetaTree.is_available(meta, tree, entry.id):
 		status = "잠김"
 	var color := MAXED if is_owned else (AFFORDABLE if can_buy else (LOCKED if MetaTree.is_available(meta, tree, entry.id) else HIDDEN))

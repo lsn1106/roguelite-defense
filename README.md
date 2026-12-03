@@ -54,6 +54,9 @@ Godot 4.7로 프로젝트 열고 F5, 또는:
 | Q / W / E | 속도 ×1 / ×2 / ×4 |
 | D | 사거리·커버 구간 표시 토글 |
 | R / F5 | 재시작 / config 다시 읽기 (단일 런 디버그 모드에서만) |
+| [ / ] · G · K | (디버그 빌드) 구간 이동 · 골드 +100 · 적 전부 제거 |
+| +총 … +가 버튼 | (디버그 빌드) 그 타워 추가. 해금·스테이지와 무관 |
+| Lv+ 버튼 | (디버그 빌드) 재료 없이 타워 레벨 +1. 3레벨 테크는 직접 고른다 |
 
 ## 튜닝
 
@@ -74,6 +77,7 @@ SIM_QUICK=1 $G --headless --path . --script res://tools/balance_sim.gd  # 빠른
 $G --headless --path . --script res://tools/meta_sim.gd          # 메타 진행: 단계별(기대 별가루로 성도 구매) 조합별 도달 구간·클리어율·노드 수
 $G --headless --path . --script res://tools/dps_bench.gd         # 타워·레벨·테크·조합별 DPS 표와 구간 요구 DPS (plan/balancing.md), 성도 탭(meta.html)
 DPS_ONLY=gun $G --headless --path . --script res://tools/dps_bench.gd  # 그 그룹만 다시 측정 (missile, combos, stages, 쉼표로 여러 개, report = 페이지만)
+DPS_ONLY=stages DPS_ODDS=5 $G --headless --path . --script res://tools/dps_bench.gd  # 스테이지 확인 조합을 시드 5개로 재생해 클리어 확률도 기록 (선택)
 $G --path . res://scenes/main.tscn                               # 메타 없이 단일 런(디버그, R 재시작)
 ```
 

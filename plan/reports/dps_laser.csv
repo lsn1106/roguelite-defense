@@ -1,0 +1,12 @@
+﻿이름,key,fp,scattered ∞,scattered 기본,packed ∞,packed 기본
+레이저 Lv1,laser:1:,ecbad685,5.4,4.5,5.4,4.5
+레이저 Lv2,laser:2:,ecbad685,9.0,8.3,9.0,8.3
+레이저 Lv3,laser:3:,ecbad685,15.1,14.3,15.1,14.3
+레이저 Lv4,laser:4:,ecbad685,25.6,16.7,25.6,16.7
+레이저 Lv5,laser:5:,ecbad685,43.2,40.0,43.2,40.0
+테슬라 Lv3,laser:3:tesla,ecbad685,72.1,58.1,72.1,58.0
+테슬라 Lv4,laser:4:tesla,ecbad685,163.3,117.9,163.3,119.5
+테슬라 Lv5,laser:5:tesla,ecbad685,373.3,288.8,447.9,294.0
+관통레이저 Lv3,laser:3:beam,ecbad685,143.5,65.7,720.5,139.2
+관통레이저 Lv4,laser:4:beam,ecbad685,259.1,100.0,1298.4,256.5
+관통레이저 Lv5,laser:5:beam,ecbad685,476.9,142.9,2382.9,353.1

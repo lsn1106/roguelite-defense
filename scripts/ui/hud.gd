@@ -1,12 +1,15 @@
 extends Control
 ## Run status, XP bar, next-segment preview, the tower list (left column, under the slot machine: level,
 ## fusion, tech), the tower stats popup (tallies, targeting), debug key help, flashes, pause and end panels.
+## Debug builds add a row of "+tower" buttons (any kind, locked or not) and a "Lv+" button per tower.
 
 signal targeting_cycle_requested(muzzle_index: int, direction: int)
 signal prefer_cycle_requested(muzzle_index: int, direction: int)
 signal fuse_requested(from: int, into: int)
 signal tech_requested(muzzle_index: int, tech: String)
 signal forfeit_requested
+signal debug_tower_requested(kind: String)
+signal debug_level_requested(muzzle_index: int)
 
 const SlotPanel := preload("res://scripts/ui/slot_panel.gd")
 const TowerStatsPanel := preload("res://scripts/ui/tower_stats_panel.gd")
@@ -23,6 +26,9 @@ const TOWER_PANEL_BOTTOM := 712.0  # the list scrolls when its towers do not fit
 const MUZZLE_LABEL_WIDTH := 216.0
 const AXIS_BUTTON_SIZE := Vector2(105, 24)
 const FUSE_BUTTON_SIZE := Vector2(60, 22)
+const DEBUG_LEVEL_BUTTON_SIZE := Vector2(36, 22)
+const DEBUG_ROW_POS := Vector2(610, 648)
+const DEBUG_TOWER_BUTTON_SIZE := Vector2(40, 30)
 const MUZZLE_FONT_SIZE := 13
 const PICKS_POS := Vector2(1050, 60)
 const FLASH_Y := 70.0
@@ -44,6 +50,7 @@ var _tower_panel: VBoxContainer
 var tower_scroll: ScrollContainer
 var _tower_panel_key := ""
 var _fuse_from := -1  # tower picked as fusion material, -1 when not fusing
+var _debug_row: HBoxContainer  # debug builds: "+tower" buttons, built on the first refresh
 var stats_panel: PanelContainer
 
 
@@ -110,6 +117,7 @@ func refresh(game: Node) -> void:
 		_tower_line(game), _hero_line(game.stage_run.loadout.hero) if game.stage_run.is_hero_enabled() else "",
 	]
 	_refresh_tower_panel(game)
+	_ensure_debug_row(game)
 	stats_panel.refresh(game)
 	_help.text = HELP_TEXT if game.is_meta_run else HELP_TEXT + DEBUG_HELP
 	_forfeit.visible = game.is_meta_run and not game.stage_run.is_over()
@@ -202,6 +210,25 @@ func _refresh_tower_panel(game: Node) -> void:
 		_tower_panel.add_child(_make_muzzle_button(game, i))
 
 
+## Debug builds: one "+" button per tower kind (config order) that adds that tower.
+func _ensure_debug_row(game: Node) -> void:
+	if _debug_row != null or not OS.is_debug_build():
+		return
+	_debug_row = HBoxContainer.new()
+	_debug_row.position = DEBUG_ROW_POS
+	_debug_row.add_theme_constant_override("separation", 4)
+	var towers: Dictionary = game.stage_run.cfg.slot.towers
+	for kind: String in towers:
+		var button := Button.new()
+		button.custom_minimum_size = DEBUG_TOWER_BUTTON_SIZE
+		button.focus_mode = FOCUS_NONE
+		button.text = "+" + str(towers[kind].short)
+		button.tooltip_text = "[디버그] %s 추가" % towers[kind].name
+		button.pressed.connect(func(): debug_tower_requested.emit(kind))
+		_debug_row.add_child(button)
+	add_child(_debug_row)  # above the pause overlay so it works while paused
+
+
 ## Per muzzle: name, level and stats with a fusion button, and the tech choices while the tower waits for
 ## one (targeting lives in the stats popup).
 func _make_muzzle_button(game: Node, index: int) -> Control:
@@ -212,7 +239,8 @@ func _make_muzzle_button(game: Node, index: int) -> Control:
 	var label := Label.new()
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var title: String = muzzle.name if muzzle.has("name") else "총구%d %s" % [index + 1, CardText.ability_tags(muzzle, game.stage_run.cfg)]
-	label.custom_minimum_size = Vector2(MUZZLE_LABEL_WIDTH - FUSE_BUTTON_SIZE.x - 6, 0)
+	var debug_width := DEBUG_LEVEL_BUTTON_SIZE.x + 6 if OS.is_debug_build() else 0.0
+	label.custom_minimum_size = Vector2(MUZZLE_LABEL_WIDTH - FUSE_BUTTON_SIZE.x - 6 - debug_width, 0)
 	label.text = "%d. %s%s %s" % [index + 1, title, _level_text(game, muzzle), _tower_stats_text(game, index, muzzle)]
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_font_size_override("font_size", MUZZLE_FONT_SIZE)
@@ -221,6 +249,8 @@ func _make_muzzle_button(game: Node, index: int) -> Control:
 	head.add_child(label)
 	if muzzle.has("level"):
 		head.add_child(_make_fuse_button(game, index))
+		if OS.is_debug_build():
+			head.add_child(_make_debug_level_button(game, muzzle, index))
 	block.add_child(head)
 	if game.stage_run.needs_tech(index):
 		block.add_child(_make_tech_choices(muzzle, index))
@@ -260,6 +290,18 @@ func _make_fuse_button(game: Node, index: int) -> Button:
 		button.pressed.connect(func():
 			_fuse_from = -1
 			fuse_requested.emit(from, index))
+	return button
+
+
+func _make_debug_level_button(game: Node, muzzle: Dictionary, index: int) -> Button:
+	var button := Button.new()
+	button.custom_minimum_size = DEBUG_LEVEL_BUTTON_SIZE
+	button.focus_mode = FOCUS_NONE
+	button.add_theme_font_size_override("font_size", MUZZLE_FONT_SIZE)
+	button.text = "Lv+"
+	button.tooltip_text = "[디버그] 재료 없이 레벨 +1"
+	button.disabled = int(muzzle.level) >= TowerFusion.max_level(game.stage_run.cfg.slot.fusion.xp_levels)
+	button.pressed.connect(func(): debug_level_requested.emit(index))
 	return button
 
 
