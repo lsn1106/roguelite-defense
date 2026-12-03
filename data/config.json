@@ -395,8 +395,8 @@
         "range": 360,
         "growth": [{ "damage_mult": 1.0, "interval_mult": 1.0 }, { "damage_mult": 1.5, "interval_mult": 0.9 }, { "damage_mult": 2.2, "interval_mult": 0.8 }, { "damage_mult": 3.2, "interval_mult": 0.65 }, { "damage_mult": 4.5, "interval_mult": 0.5 }],
         "techs": {
-          "tesla": { "concept": {"hit": "multi", "role": "dealer"}, "name": "테슬라", "desc": "맞은 적에서 가까운 적으로 한 박자씩 늦게 여러 번 튐 · 튈 때마다 약해짐 · 냉기 걸린 적에게는 약해지지 않고 더 멀리 · 화상을 옮김", "damage_mult": 1.7, "interval_mult": 2.5, "abilities": ["chain"],
-            "levels": { "3": { "chains": 9, "chain_decay": 0.9 }, "4": { "chains": 12, "chain_decay": 0.93 }, "5": { "chains": 18, "chain_decay": 0.96 } } },
+          "tesla": { "concept": {"hit": "multi", "role": "dealer"}, "name": "테슬라", "desc": "맞은 적에서 가까운 적으로 한 박자씩 늦게 여러 번 튐 · 튈 때마다 약해짐 · 냉기 걸린 적에게는 약해지지 않고 더 멀리 · 화상을 옮김", "damage_mult": 2.31, "interval_mult": 2.5, "abilities": ["chain"],
+            "levels": { "3": { "chains": 9, "chain_decay": 0.9 }, "4": { "chains": 15, "chain_decay": 0.93 }, "5": { "chains": 27, "chain_decay": 0.96 } } },
           "beam": { "concept": {"hit": "multi", "role": "dealer"}, "name": "관통레이저", "desc": "표적까지 휘어지며 뻗는 빔 · 빔 위의 적을 모두 맞힘 · 같은 표적을 계속 비추면 강해짐 · 한동안 켜진 뒤 잠시 꺼짐", "damage_mult": 2.25, "interval_mult": 1.5, "abilities": ["beam"], "prefer": ["elite", "big"] }
         }
       },
@@ -415,7 +415,7 @@
         "growth": [{ "damage_mult": 1.0, "interval_mult": 1.0 }, { "damage_mult": 1.6, "interval_mult": 0.9 }, { "damage_mult": 2.5, "interval_mult": 0.8 }, { "damage_mult": 3.8, "interval_mult": 0.65 }, { "damage_mult": 5.5, "interval_mult": 0.5 }],
         "techs": {
           "flame": { "attack": "shot", "targeting": "closest", "concept": {"hit": "area", "role": "dealer"}, "name": "화염 방사", "desc": "가까운 적들에게 부채꼴로 계속 불길 · 화상(오래가는 지속 피해, 재생 차단) · 레벨마다 부채꼴이 넓어짐 · 한동안 켜진 뒤 잠시 꺼짐", "range_mult": 1.78, "damage_mult": 0.3, "interval_mult": 0.5, "abilities": ["flame", "burn"],
-            "levels": { "3": { "cone_deg": 60 }, "4": { "cone_deg": 90 }, "5": { "cone_deg": 120 } } },
+            "levels": { "3": { "cone_deg": 60 }, "4": { "cone_deg": 105 }, "5": { "cone_deg": 150 } } },
           "blades": { "attack": "blades", "concept": {"hit": "multi", "role": "dealer"}, "name": "칼날", "desc": "기지에서 뻗은 칼날이 적 진행 반대 방향으로 돌며 지나가는 적을 한 번씩 벰 · 레벨마다 칼날 수와 길이 증가", "damage_mult": 0.333, "abilities": ["blades"],
             "levels": { "3": { "blades": 2, "blade_orbit": 80 }, "4": { "blades": 3, "blade_orbit": 90 }, "5": { "blades": 4, "blade_orbit": 100 } } }
         }

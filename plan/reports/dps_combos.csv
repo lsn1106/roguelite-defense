@@ -5,11 +5,11 @@
 저격 + 견인탄,gun:5:sniper+missile:5:tractor,a240c6c7,1224.8,163.4,1448.5,158.8
 집속탄 + 끈끈이 투척,missile:5:cluster+slower:5:sticky,3e64b906,448.7,102.0,755.8,94.0
 산탄 + 끈끈이 투척,gun:5:buckshot+slower:5:sticky,77841b58,212.4,153.0,101.5,95.7
-화염 방사 + 테슬라,crusher:5:flame+laser:5:tesla,62cf13b0,1184.6,908.3,1051.5,791.4
-관통레이저 + 블랙홀,laser:5:beam+gauss:5:hole,37d932ac,476.9,158.8,6021.7,419.1
-그물 + 칼날,gauss:5:net+crusher:5:blades,fc809b31,4881.3,444.3,5469.6,264.3
+화염 방사 + 테슬라,crusher:5:flame+laser:5:tesla,8ef22612,1399.3,1054.9,1343.1,928.2
+관통레이저 + 블랙홀,laser:5:beam+gauss:5:hole,b5c2a521,476.9,158.8,6021.7,419.1
+그물 + 칼날,gauss:5:net+crusher:5:blades,750e5d2b,4881.3,444.3,5469.6,264.3
 산탄 + 산탄,gun:5:buckshot+gun:5:buckshot,f9a12c78,422.6,202.7,204.8,184.0
 집속탄 + 집속탄,missile:5:cluster+missile:5:cluster,3f71b18c,366.5,200.0,328.6,94.0
 저격 + 저격,gun:5:sniper+gun:5:sniper,f9a12c78,1037.3,103.3,2038.0,222.0
-화염 방사 + 화염 방사,crusher:5:flame+crusher:5:flame,651f95aa,1622.7,821.3,1207.4,769.7
-테슬라 + 테슬라,laser:5:tesla+laser:5:tesla,ecbad685,746.5,566.7,895.7,569.1
+화염 방사 + 화염 방사,crusher:5:flame+crusher:5:flame,708808b0,1704.6,833.7,1207.4,781.3
+테슬라 + 테슬라,laser:5:tesla+laser:5:tesla,06ce04b6,1093.9,864.6,1478.8,875.7

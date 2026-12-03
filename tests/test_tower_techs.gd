@@ -104,15 +104,16 @@ func _test_tesla_chain() -> void:
 	t.check(int(_stats(_tower("laser", 3)).chains) == 0, "the plain laser does not jump")
 
 
-## Tesla jumps 9, 12 and 18 times at levels 3 to 5, losing 10%, 7% and 4% each jump, and at level 3 hits
-## for about 9 every 0.8 s.
+## Tesla jumps 9, 15 and 27 times at levels 3 to 5, losing 10%, 7% and 4% each jump; it hits for about 25 at
+## level 5 and fires every 0.8 s at level 3.
 func _test_tesla_numbers() -> void:
 	var jumps: Array = [3, 4, 5].map(func(level): return int(_stats(_tower("laser", level, "tesla")).chains))
-	t.check(jumps == [9, 12, 18], "tesla jumps 9, 12, 18 times (%s)" % [jumps])
+	t.check(jumps == [9, 15, 27], "tesla jumps 9, 15, 27 times (%s)" % [jumps])
 	var keeps: Array = [3, 4, 5].map(func(level): return snappedf(float(_stats(_tower("laser", level, "tesla")).chain_decay), 0.001))
 	t.check(keeps == [0.9, 0.93, 0.96], "losing 10%%, 7%%, 4%% each jump (%s)" % [keeps])
+	var top := float(_stats(_tower("laser", 5, "tesla")).damage)
+	t.check(absf(top - 25.0) < 0.5, "level 5 tesla hits for about 25 (%.1f)" % top)
 	var stats := _stats(_tower("laser", 3, "tesla"))
-	t.check(absf(float(stats.damage) - 9.0) < 0.5, "level 3 tesla hits for about 9 (%.1f)" % float(stats.damage))
 	t.check(absf(float(stats.interval) - 0.8) < 0.01, "and fires every 0.8 s (%.2f)" % float(stats.interval))
 
 
@@ -393,10 +394,10 @@ func _test_flame() -> void:
 	t.check(not behind.is_poisoned(), "and only that")
 
 
-## Flame reaches about 160 with a cone of 60, 90 and 120 degrees at levels 3 to 5.
+## Flame reaches about 160 with a cone of 60, 105 and 150 degrees at levels 3 to 5.
 func _test_flame_numbers() -> void:
 	var cones: Array = [3, 4, 5].map(func(level): return float(_stats(_tower("crusher", level, "flame")).cone_deg))
-	t.check(cones == [60.0, 90.0, 120.0], "flame cones widen 60, 90, 120 degrees (%s)" % [cones])
+	t.check(cones == [60.0, 105.0, 150.0], "flame cones widen 60, 105, 150 degrees (%s)" % [cones])
 	var reach := float(_stats(_tower("crusher", 5, "flame")).range)
 	t.check(absf(reach - 160.0) < 2.0, "and reach about 160 (%.0f)" % reach)
 
